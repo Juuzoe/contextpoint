@@ -1,0 +1,73 @@
+{
+  "name": "checkpoint-ctx",
+  "displayName": "Checkpoint",
+  "description": "Preserve AI coding context. Compile compact prompts for Claude, Codex, Cursor.",
+  "version": "0.1.0",
+  "publisher": "checkpoint-dev",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "checkpoint.startTask",
+        "title": "Checkpoint: Start New Task"
+      },
+      {
+        "command": "checkpoint.addConstraint",
+        "title": "Checkpoint: Add Constraint"
+      },
+      {
+        "command": "checkpoint.addNote",
+        "title": "Checkpoint: Add Note"
+      },
+      {
+        "command": "checkpoint.addFailed",
+        "title": "Checkpoint: Add Failed Attempt"
+      },
+      {
+        "command": "checkpoint.savePoint",
+        "title": "Checkpoint: Save Checkpoint"
+      },
+      {
+        "command": "checkpoint.compile",
+        "title": "Checkpoint: Compile Prompt"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "checkpoint",
+          "title": "Checkpoint",
+          "icon": "$(bookmark)"
+        }
+      ]
+    },
+    "views": {
+      "checkpoint": [
+        {
+          "id": "checkpointView",
+          "name": "Checkpoint",
+          "type": "webview"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -watch",
+    "vscode:prepublish": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
