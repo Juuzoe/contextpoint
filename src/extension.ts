@@ -5,17 +5,29 @@ import { addNote }       from "./commands/addNote";
 import { addFailed }     from "./commands/addFailed";
 import { savePoint }     from "./commands/savePoint";
 import { compilePrompt } from "./commands/compilePrompt";
+import { setApiKey, hasApiKey } from "./commands/setApiKey";
+import { askClaude }     from "./commands/askClaude";
+import { chooseProvider, getProvider } from "./commands/chooseProvider";
+import { resetSettings } from "./commands/resetSettings";
 import { CheckpointSidebarProvider } from "./views/SidebarProvider";
 import { loadState, initState, saveState, getAutoContext } from "./core/index";
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) return;
 
   const provider = new CheckpointSidebarProvider(root, context.extensionUri);
-  const refresh = () => provider.refresh();
+  provider.hasApiKey = await hasApiKey(context.secrets);
+  provider.aiProvider = getProvider(context);
 
-  // Single reusable output view for compiled prompts.
+  const refresh = () => provider.refresh();
+  const refreshKey = async () => {
+    provider.hasApiKey = await hasApiKey(context.secrets);
+    provider.aiProvider = getProvider(context);
+    provider.refresh();
+  };
+
+  // Single reusable output view for compiled prompts and AI responses.
   const output = vscode.window.createOutputChannel("Checkpoint");
 
   context.subscriptions.push(
@@ -29,7 +41,11 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("checkpoint.addNote",       (value?: string) => addNote(root, value).then(refresh)),
     vscode.commands.registerCommand("checkpoint.addFailed",     (value?: string) => addFailed(root, value).then(refresh)),
     vscode.commands.registerCommand("checkpoint.savePoint",     () => savePoint(root).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.compile",       () => compilePrompt(root, output).then(refresh))
+    vscode.commands.registerCommand("checkpoint.compile",       () => compilePrompt(root, output).then(refresh)),
+    vscode.commands.registerCommand("checkpoint.setApiKey",     () => setApiKey(context.secrets).then(refreshKey)),
+    vscode.commands.registerCommand("checkpoint.askClaude",     () => askClaude(root, context, output, refresh)),
+    vscode.commands.registerCommand("checkpoint.changeAiProvider", () => chooseProvider(context).then(refreshKey)),
+    vscode.commands.registerCommand("checkpoint.resetSettings",    () => resetSettings(context).then(refreshKey))
   );
 
   // Zero-input bootstrap: in a git repo with no saved state, auto-detect a
@@ -44,6 +60,12 @@ export function activate(context: vscode.ExtensionContext) {
       saveState(root, created);
       provider.refresh();
     }
+  }
+
+  // First-run AI provider picker. If "Decide later" or dismissed, we'll
+  // ask again on the next activation.
+  if (getProvider(context) === undefined) {
+    chooseProvider(context).then(refreshKey);
   }
 
   vscode.window.setStatusBarMessage("$(bookmark) Checkpoint ready", 3000);

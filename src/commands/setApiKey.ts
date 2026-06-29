@@ -1,0 +1,43 @@
+import * as vscode from "vscode";
+
+export const API_KEY_SECRET = "checkpoint.anthropicApiKey";
+
+export async function setApiKey(secrets: vscode.SecretStorage): Promise<boolean> {
+  const existing = await secrets.get(API_KEY_SECRET);
+  const value = await vscode.window.showInputBox({
+    title: "Checkpoint — Anthropic API Key",
+    prompt: existing
+      ? "Replace your stored Anthropic API key (leave empty to clear)"
+      : "Paste your Anthropic API key. Stored securely via VS Code SecretStorage.",
+    placeHolder: "sk-ant-...",
+    password: true,
+    ignoreFocusOut: true,
+    validateInput: (v) => {
+      const t = v.trim();
+      if (t === "") return null; // empty → clear
+      if (!t.startsWith("sk-ant-")) return "Anthropic keys start with 'sk-ant-'.";
+      return null;
+    },
+  });
+
+  if (value === undefined) return false; // cancelled
+
+  const trimmed = value.trim();
+  if (trimmed === "") {
+    await secrets.delete(API_KEY_SECRET);
+    vscode.window.showInformationMessage("Checkpoint: API key cleared.");
+    return false;
+  }
+
+  await secrets.store(API_KEY_SECRET, trimmed);
+  vscode.window.showInformationMessage("Checkpoint: API key saved.");
+  return true;
+}
+
+export async function getApiKey(secrets: vscode.SecretStorage): Promise<string | undefined> {
+  return secrets.get(API_KEY_SECRET);
+}
+
+export async function hasApiKey(secrets: vscode.SecretStorage): Promise<boolean> {
+  return !!(await secrets.get(API_KEY_SECRET));
+}
