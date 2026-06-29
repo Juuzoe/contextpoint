@@ -2,7 +2,7 @@
   "name": "checkpoint-ctx",
   "displayName": "Checkpoint",
   "description": "Preserve AI coding context. Compile compact prompts for Claude, Codex, Cursor.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "checkpoint-dev",
   "engines": {
     "vscode": "^1.85.0"
@@ -39,6 +39,22 @@
       {
         "command": "checkpoint.compile",
         "title": "Checkpoint: Compile Prompt"
+      },
+      {
+        "command": "checkpoint.setApiKey",
+        "title": "Checkpoint: Set Anthropic API Key"
+      },
+      {
+        "command": "checkpoint.askClaude",
+        "title": "Checkpoint: Ask Claude"
+      },
+      {
+        "command": "checkpoint.changeAiProvider",
+        "title": "Checkpoint: Change AI Provider"
+      },
+      {
+        "command": "checkpoint.resetSettings",
+        "title": "Checkpoint: Reset AI Settings"
       }
     ],
     "viewsContainers": {

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { loadState, getGitContext, getAutoContext } from "../core/index";
 import { getLastCompile } from "../commands/compilePrompt";
+import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
 
 function esc(s: string | null | undefined): string {
   return (s ?? "")
@@ -24,6 +25,8 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "checkpointView";
 
   private _view?: vscode.WebviewView;
+  public hasApiKey = false;
+  public aiProvider: "code" | "desktop" | "browser" | "api" | undefined = undefined;
 
   constructor(
     private readonly root: string,
@@ -50,6 +53,11 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
         case "addFailed":     await vscode.commands.executeCommand("checkpoint.addFailed", msg.value); break;
         case "savePoint":     await vscode.commands.executeCommand("checkpoint.savePoint"); break;
         case "compile":       await vscode.commands.executeCommand("checkpoint.compile"); break;
+        case "askClaude":     await vscode.commands.executeCommand("checkpoint.askClaude"); break;
+        case "setApiKey":     await vscode.commands.executeCommand("checkpoint.setApiKey"); break;
+        case "clearAsk":      clearLastAsk(); break;
+        case "changeProvider": await vscode.commands.executeCommand("checkpoint.changeAiProvider"); break;
+        case "resetSettings": await vscode.commands.executeCommand("checkpoint.resetSettings"); break;
         default: return;
       }
       this.refresh();
@@ -72,6 +80,8 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     // Always pull git fresh so changed files reflect real current repo state.
     const git = getGitContext(this.root);
     const last = getLastCompile();
+    const ask = getLastAsk();
+    const askPending = isAskPending();
     const nonce = getNonce();
 
     const hasTask = !!state && state.status === "active";
@@ -161,6 +171,59 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
             .join("")}
         </div>`
       : "";
+
+    // ---- AI section ----
+    const providerLabels: Record<string, string> = {
+      code: "open in claude code",
+      desktop: "open in claude app",
+      browser: "open in claude.ai",
+      api: "ask claude",
+    };
+    const baseLabel = providerLabels[this.aiProvider ?? "api"];
+    const askLabel = askPending ? "asking..." : baseLabel;
+    const askDisabled = askPending ? "disabled" : "";
+
+    // Only the API path shows the key affordance + inline response.
+    const isApi = this.aiProvider === "api" || this.aiProvider === undefined;
+
+    const respBlock = isApi && ask
+      ? (() => {
+          const meta = ask.ok
+            ? `${esc(ask.model ?? "")}  &middot;  ${ask.inputTokens ?? 0}/${ask.outputTokens ?? 0} tok`
+            : "error";
+          const cls = ask.ok ? "resp" : "resp err";
+          return `
+            <div class="${cls}">
+              <div class="resp-head">
+                <span class="resp-meta">${meta}</span>
+                <button class="dismiss" data-cmd="clearAsk">dismiss</button>
+              </div>
+              ${esc(ask.text)}
+            </div>`;
+        })()
+      : "";
+
+    const keyButton = isApi
+      ? `<button class="key-btn" data-cmd="setApiKey">${this.hasApiKey ? "key set" : "set key"}</button>`
+      : "";
+    const keyWarning = isApi && !this.hasApiKey
+      ? `<div class="key-warning">add an anthropic api key to enable</div>`
+      : "";
+
+    const aiSection = `
+      <div class="section">
+        <div class="ai-row">
+          <button class="ask-btn" data-cmd="askClaude" ${askDisabled}>${askLabel}</button>
+          ${keyButton}
+        </div>
+        ${keyWarning}
+        <div class="ai-links">
+          <button class="link" data-cmd="changeProvider">change provider</button>
+          <span class="link-sep">&middot;</span>
+          <button class="link" data-cmd="resetSettings">reset</button>
+        </div>
+        ${respBlock}
+      </div>`;
 
     const compileStats = last
       ? `<div class="cstats">${last.beforeLines.toLocaleString()} &rarr; ${last.afterLines.toLocaleString()} lines  &middot;  ${last.reductionPercent}% smaller  &middot;  ${esc(
@@ -421,6 +484,105 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       text-overflow: ellipsis;
     }
     .sq { color: var(--vscode-terminal-ansiYellow, #FFB74D); font-size: 10px; flex: none; }
+
+    /* ---- AI section ---- */
+    .ai-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .ask-btn {
+      flex: 1;
+      background: transparent;
+      border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
+      border-radius: 0;
+      height: 24px;
+      color: var(--vscode-editor-foreground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .ask-btn:hover { background: var(--vscode-list-hoverBackground); }
+    .ask-btn[disabled] { opacity: 0.5; cursor: progress; }
+    .key-btn {
+      flex: none;
+      background: transparent;
+      border: none;
+      color: var(--vscode-descriptionForeground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      opacity: 0.7;
+    }
+    .key-btn:hover { opacity: 1; color: var(--vscode-editor-foreground); }
+    .key-warning {
+      font-size: 10px;
+      color: var(--vscode-descriptionForeground);
+      margin-top: 4px;
+      opacity: 0.7;
+    }
+    .resp {
+      margin-top: 8px;
+      border-left: 2px solid var(--vscode-textLink-foreground, #4FC3F7);
+      padding: 6px 8px;
+      background: var(--vscode-textBlockQuote-background, transparent);
+      font-size: 11px;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--vscode-editor-font-family);
+    }
+    .resp.err { border-color: #E57373; color: var(--vscode-errorForeground, #E57373); }
+    .resp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--vscode-descriptionForeground);
+    }
+    .resp-meta { opacity: 0.7; }
+    .dismiss {
+      background: transparent;
+      border: none;
+      color: var(--vscode-descriptionForeground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      cursor: pointer;
+      opacity: 0.6;
+    }
+    .dismiss:hover { opacity: 1; }
+
+    .ai-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--vscode-descriptionForeground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      opacity: 0.55;
+    }
+    .link:hover { opacity: 1; color: var(--vscode-editor-foreground); }
+    .link-sep {
+      color: var(--vscode-descriptionForeground);
+      opacity: 0.4;
+      font-size: 10px;
+    }
   </style>
 </head>
 <body>
@@ -448,6 +610,8 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     <button class="compile-btn" data-cmd="compile">compile prompt</button>
     ${compileStats}
   </div>
+
+  ${aiSection}
 
   ${filesSection}
 
