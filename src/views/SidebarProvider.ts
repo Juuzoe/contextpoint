@@ -58,6 +58,16 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
         case "clearAsk":      clearLastAsk(); break;
         case "changeProvider": await vscode.commands.executeCommand("checkpoint.changeAiProvider"); break;
         case "resetSettings": await vscode.commands.executeCommand("checkpoint.resetSettings"); break;
+        case "copyMcpConfig": {
+          const snippet = JSON.stringify(
+            { checkpoint: { command: "npx", args: ["checkpoint-ctx"] } },
+            null,
+            2
+          );
+          await vscode.env.clipboard.writeText(snippet);
+          vscode.window.showInformationMessage("MCP config copied to clipboard.");
+          return;
+        }
         default: return;
       }
       this.refresh();
@@ -224,6 +234,27 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>
         ${respBlock}
       </div>`;
+
+    // ---- MCP setup snippet (only for subscription-via-Claude paths) ----
+    const showMcp = this.aiProvider === "code" || this.aiProvider === "desktop";
+    const mcpJson = `{
+  "checkpoint": {
+    "command": "npx",
+    "args": ["checkpoint-ctx"]
+  }
+}`;
+    const mcpSection = showMcp
+      ? `
+        <div class="section">
+          <div class="label-row">
+            <span class="label">claude code integration</span>
+            <button class="link" data-cmd="copyMcpConfig">copy config</button>
+          </div>
+          <div class="mcp-help">Add to your Claude Code MCP settings:</div>
+          <pre class="mcp-code">${esc(mcpJson)}</pre>
+          <div class="mcp-help">Once connected, Claude can read and update your Checkpoint context automatically.</div>
+        </div>`
+      : "";
 
     const compileStats = last
       ? `<div class="cstats">${last.beforeLines.toLocaleString()} &rarr; ${last.afterLines.toLocaleString()} lines  &middot;  ${last.reductionPercent}% smaller  &middot;  ${esc(
@@ -583,6 +614,25 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       opacity: 0.4;
       font-size: 10px;
     }
+
+    /* ---- MCP integration block ---- */
+    .mcp-help {
+      font-size: 10px;
+      color: var(--vscode-descriptionForeground);
+      opacity: 0.75;
+      margin: 4px 0;
+    }
+    .mcp-code {
+      background: var(--vscode-textBlockQuote-background, transparent);
+      border-left: 2px solid var(--vscode-textBlockQuote-border, var(--vscode-widget-border, #444));
+      font-size: 10px;
+      font-family: var(--vscode-editor-font-family);
+      padding: 8px 10px;
+      margin: 4px 0;
+      white-space: pre;
+      overflow-x: auto;
+      color: var(--vscode-editor-foreground);
+    }
   </style>
 </head>
 <body>
@@ -612,6 +662,8 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
   </div>
 
   ${aiSection}
+
+  ${mcpSection}
 
   ${filesSection}
 
