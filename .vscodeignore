@@ -2,3 +2,5 @@ node_modules
 src
 tsconfig.json
 .vscodeignore
+.checkpoint
+CLAUDE.md

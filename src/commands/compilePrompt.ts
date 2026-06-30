@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { loadState, getGitContext, compile } from "../core/index";
+import { writeClaudeMd } from "../core/claudeMd";
 
 export interface LastCompile {
   beforeLines: number;
@@ -36,6 +37,9 @@ export async function compilePrompt(root: string, channel: vscode.OutputChannel)
 
   // Copy to clipboard
   await vscode.env.clipboard.writeText(result.prompt);
+
+  // Sync CLAUDE.md so Claude Code picks up the same context automatically.
+  writeClaudeMd(root, state, git);
 
   // Store last compile stats for the dashboard
   lastCompile = {

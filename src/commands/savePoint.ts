@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { loadState, saveState, getGitContext } from "../core/index";
+import { writeClaudeMd } from "../core/claudeMd";
 import { SavedCheckpoint } from "../core/state/types";
 
 export async function savePoint(root: string): Promise<void> {
@@ -23,6 +24,7 @@ export async function savePoint(root: string): Promise<void> {
 
   state.checkpoints.push(cp);
   saveState(root, state);
+  writeClaudeMd(root, state, git);
   vscode.window.showInformationMessage(
     `Checkpoint saved — ${git.branch} @ ${git.commit ?? "unknown"}`
   );

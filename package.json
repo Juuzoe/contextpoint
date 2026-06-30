@@ -2,10 +2,11 @@
   "name": "checkpoint-ctx",
   "displayName": "Checkpoint",
   "description": "Preserve AI coding context. Compile compact prompts for Claude, Codex, Cursor.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "checkpoint-dev",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.85.0",
+    "node": ">=18"
   },
   "categories": [
     "Other"
@@ -14,6 +15,9 @@
     "onStartupFinished"
   ],
   "main": "./dist/extension.js",
+  "bin": {
+    "checkpoint-ctx": "./dist/mcp/index.js"
+  },
   "contributes": {
     "commands": [
       {
@@ -78,6 +82,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:mcp": "tsc",
     "watch": "tsc -watch",
     "vscode:prepublish": "tsc"
   },
@@ -85,5 +90,8 @@
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.85.0",
     "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
   }
 }

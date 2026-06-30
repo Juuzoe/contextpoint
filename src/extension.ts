@@ -10,7 +10,9 @@ import { askClaude }     from "./commands/askClaude";
 import { chooseProvider, getProvider } from "./commands/chooseProvider";
 import { resetSettings } from "./commands/resetSettings";
 import { CheckpointSidebarProvider } from "./views/SidebarProvider";
-import { loadState, initState, saveState, getAutoContext } from "./core/index";
+import { loadState, initState, saveState, getAutoContext, getGitContext } from "./core/index";
+import { watchBranch } from "./core/git/watcher";
+import { writeClaudeMd } from "./core/claudeMd";
 
 export async function activate(context: vscode.ExtensionContext) {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -67,6 +69,28 @@ export async function activate(context: vscode.ExtensionContext) {
   if (getProvider(context) === undefined) {
     chooseProvider(context).then(refreshKey);
   }
+
+  // Branch change → warn, rewrite CLAUDE.md with new git state, refresh.
+  const branchWatcher = watchBranch(root, (newBranch, oldBranch) => {
+    vscode.window
+      .showWarningMessage(
+        `Branch changed: ${oldBranch} → ${newBranch}. Checkpoint context may be stale.`,
+        "Save Checkpoint",
+        "Dismiss"
+      )
+      .then((action) => {
+        if (action === "Save Checkpoint") {
+          vscode.commands.executeCommand("checkpoint.savePoint");
+        }
+      });
+
+    const current = loadState(root);
+    if (current) {
+      writeClaudeMd(root, current, getGitContext(root));
+    }
+    provider.refresh();
+  });
+  context.subscriptions.push(branchWatcher);
 
   vscode.window.setStatusBarMessage("$(bookmark) Checkpoint ready", 3000);
 }
