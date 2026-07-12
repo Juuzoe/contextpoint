@@ -1,12 +1,13 @@
 import * as vscode from "vscode";
 import { startTask }     from "./commands/startTask";
+import { renameTask }    from "./commands/renameTask";
 import { addConstraint } from "./commands/addConstraint";
 import { addNote }       from "./commands/addNote";
 import { addFailed }     from "./commands/addFailed";
 import { savePoint }     from "./commands/savePoint";
 import { compilePrompt } from "./commands/compilePrompt";
 import { setApiKey, hasApiKey } from "./commands/setApiKey";
-import { askClaude }     from "./commands/askClaude";
+import { send }          from "./commands/send";
 import { chooseProvider, getProvider } from "./commands/chooseProvider";
 import { resetSettings } from "./commands/resetSettings";
 import { CheckpointSidebarProvider } from "./views/SidebarProvider";
@@ -39,13 +40,15 @@ export async function activate(context: vscode.ExtensionContext) {
       provider
     ),
     vscode.commands.registerCommand("checkpoint.startTask",     (value?: string) => startTask(root, value).then(refresh)),
+    vscode.commands.registerCommand("checkpoint.renameTask",    (value?: string) => renameTask(root, value).then(refresh)),
     vscode.commands.registerCommand("checkpoint.addConstraint", (value?: string) => addConstraint(root, value).then(refresh)),
     vscode.commands.registerCommand("checkpoint.addNote",       (value?: string) => addNote(root, value).then(refresh)),
     vscode.commands.registerCommand("checkpoint.addFailed",     (value?: string) => addFailed(root, value).then(refresh)),
     vscode.commands.registerCommand("checkpoint.savePoint",     () => savePoint(root).then(refresh)),
     vscode.commands.registerCommand("checkpoint.compile",       () => compilePrompt(root, output).then(refresh)),
     vscode.commands.registerCommand("checkpoint.setApiKey",     () => setApiKey(context.secrets).then(refreshKey)),
-    vscode.commands.registerCommand("checkpoint.askClaude",     () => askClaude(root, context, output, refresh)),
+    vscode.commands.registerCommand("checkpoint.send",          () => send(root, context, output, refresh)),
+    vscode.commands.registerCommand("checkpoint.askClaude",     () => send(root, context, output, refresh)),
     vscode.commands.registerCommand("checkpoint.changeAiProvider", () => chooseProvider(context).then(refreshKey)),
     vscode.commands.registerCommand("checkpoint.resetSettings",    () => resetSettings(context).then(refreshKey))
   );

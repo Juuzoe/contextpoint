@@ -25,6 +25,14 @@
         "title": "Checkpoint: Start New Task"
       },
       {
+        "command": "checkpoint.renameTask",
+        "title": "Checkpoint: Rename Task"
+      },
+      {
+        "command": "checkpoint.send",
+        "title": "Checkpoint: Send to Claude"
+      },
+      {
         "command": "checkpoint.addConstraint",
         "title": "Checkpoint: Add Constraint"
       },
