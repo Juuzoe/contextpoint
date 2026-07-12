@@ -137,8 +137,9 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>`;
     }
 
-    // ---- Actions: 3 chips + checkpoint ----
-    const actionsSection = `
+    // ---- Actions: only meaningful once a task exists ----
+    const actionsSection = state
+      ? `
       <div class="section">
         <div class="actions">
           <button class="chip" data-action="addConstraint" data-ph="constraint: don't ...">+ constraint</button>
@@ -146,6 +147,13 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
           <button class="chip" data-action="addNote"       data-ph="note">+ note</button>
         </div>
         <button class="chip checkpoint full" data-cmd="savePoint">&#9673; save checkpoint</button>
+        <div class="inputrow" id="inputrow" style="display:none;">
+          <input class="inlineinput" id="inlineinput" type="text" />
+          <button class="savebtn" id="savebtn">save</button>
+        </div>
+      </div>`
+      : `
+      <div class="section">
         <div class="inputrow" id="inputrow" style="display:none;">
           <input class="inlineinput" id="inlineinput" type="text" />
           <button class="savebtn" id="savebtn">save</button>
@@ -233,10 +241,11 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       return items.join(`<span class="link-sep">&middot;</span>`);
     })();
 
+    const shortcutHint = provider && !noTask ? `<span class="kbd">Ctrl+Alt+S</span>` : "";
     const sendSection = `
       <div class="section send-section">
-        <button class="send-btn" data-cmd="send" ${sendDisabled}>${sendLabel}</button>
-        <div class="route">${routeLabel}</div>
+        <button class="send-btn" data-cmd="send" ${sendDisabled} title="Compile current context and route to your chosen Claude provider (Ctrl+Alt+S)">${sendLabel}</button>
+        <div class="route">${routeLabel} ${shortcutHint}</div>
         <div class="stats">${lastLine}</div>
         <div class="ai-links">${utilityRow}</div>
         ${respBlock}
@@ -351,20 +360,34 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     }
     .usethis {
       background: transparent;
-      border: none;
+      border: 1px dashed var(--vscode-widget-border, var(--vscode-editorWidget-border));
       color: var(--vscode-editor-foreground);
       font-family: var(--vscode-editor-font-family);
       font-size: 12px;
       cursor: pointer;
-      opacity: 0.85;
+      opacity: 0.9;
       text-align: left;
       min-width: 0;
       flex: 1;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      padding: 4px 6px;
     }
-    .usethis:hover { opacity: 1; text-decoration: underline; }
+    .usethis:hover {
+      opacity: 1;
+      border-color: var(--vscode-editor-foreground);
+      background: var(--vscode-list-hoverBackground);
+    }
+    .goal-btn.muted {
+      border: 1px dashed var(--vscode-widget-border, var(--vscode-editorWidget-border));
+      padding: 4px 6px;
+    }
+    .goal-btn.muted:hover {
+      border-color: var(--vscode-editor-foreground);
+      color: var(--vscode-editor-foreground);
+      text-decoration: none;
+    }
 
     /* ---- Chips (3 columns) ---- */
     .actions {
@@ -495,6 +518,17 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 0 4px;
+      margin-left: 4px;
+      font-size: 9px;
+      opacity: 0.55;
+      border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
+      border-radius: 2px;
+      font-family: var(--vscode-editor-font-family);
+      color: var(--vscode-descriptionForeground);
     }
 
     /* ---- Links row ---- */
