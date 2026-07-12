@@ -69,6 +69,13 @@
         "title": "Checkpoint: Reset AI Settings"
       }
     ],
+    "keybindings": [
+      {
+        "command": "checkpoint.send",
+        "key": "ctrl+alt+s",
+        "mac": "cmd+alt+s"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
