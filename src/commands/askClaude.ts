@@ -1,11 +1,6 @@
 import * as vscode from "vscode";
-import { loadState, getGitContext, compile } from "../core/index";
 import { callClaude } from "../core/ai/claude";
 import { getApiKey } from "./setApiKey";
-import { getProvider } from "./chooseProvider";
-import { openInClaudeDesktop } from "./openInClaudeDesktop";
-import { openInClaudeCode } from "./openInClaudeCode";
-import { openInClaude } from "./openInClaude";
 
 export interface LastAsk {
   ok: boolean;
@@ -23,62 +18,15 @@ export function getLastAsk(): LastAsk | null { return lastAsk; }
 export function isAskPending(): boolean { return pending; }
 export function clearLastAsk(): void { lastAsk = null; }
 
-export async function askClaude(
-  root: string,
+// API-only path. `send.ts` compiles the prompt once and hands it here so we
+// don't duplicate the compile step.
+export async function askClaudeApi(
+  _root: string,
   context: vscode.ExtensionContext,
   channel: vscode.OutputChannel,
-  refresh: () => void
+  refresh: () => void,
+  prompt: string
 ): Promise<void> {
-  const state = loadState(root);
-  if (!state) {
-    vscode.window.showErrorMessage("No active task. Start a task before asking Claude.");
-    return;
-  }
-
-  const git = getGitContext(root);
-  const openFiles = vscode.workspace.textDocuments
-    .filter((d) => !d.isUntitled && d.uri.scheme === "file")
-    .map((d) => vscode.workspace.asRelativePath(d.uri))
-    .filter((f) => !f.includes("node_modules"))
-    .slice(0, 5);
-
-  const { prompt } = compile(state, git, openFiles);
-  const provider = getProvider(context);
-
-  // Claude Code — claude://code/new with the workspace folder as cwd.
-  // Most repo-aware option. Falls back to browser if the OS can't
-  // resolve the scheme.
-  if (provider === "code") {
-    const ok = await openInClaudeCode(prompt, root);
-    if (!ok) {
-      await openInClaude(prompt);
-      vscode.window.showInformationMessage(
-        "Couldn't open Claude Code — opened in browser instead. You can change this in AI settings."
-      );
-    }
-    return;
-  }
-
-  // Desktop app — claude:// deep link. Falls back to browser if the OS
-  // can't resolve the scheme (app not actually installed).
-  if (provider === "desktop") {
-    const ok = await openInClaudeDesktop(prompt);
-    if (!ok) {
-      await openInClaude(prompt);
-      vscode.window.showInformationMessage(
-        "Couldn't open the desktop app — opened in browser instead. You can change this in AI settings."
-      );
-    }
-    return;
-  }
-
-  if (provider === "browser") {
-    await openInClaude(prompt);
-    return;
-  }
-
-  // provider === "api" (or undefined, which we treat as API for back-compat
-  // with v0.2). Uses Anthropic Messages API directly.
   const apiKey = await getApiKey(context.secrets);
   if (!apiKey) {
     const pick = await vscode.window.showWarningMessage(

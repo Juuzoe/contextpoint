@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { loadState, saveState } from "../core/index";
+import { loadState, saveState, getGitContext } from "../core/index";
+import { writeClaudeMd } from "../core/claudeMd";
 
 export async function addFailed(root: string, value?: string): Promise<void> {
   const state = loadState(root);
@@ -13,5 +14,6 @@ export async function addFailed(root: string, value?: string): Promise<void> {
 
   state.failedAttempts.push(text);
   saveState(root, state);
+  writeClaudeMd(root, state, getGitContext(root));
   vscode.window.showInformationMessage(`Failed attempt recorded`);
 }

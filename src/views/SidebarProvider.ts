@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { loadState, getGitContext, getAutoContext } from "../core/index";
-import { getLastCompile } from "../commands/compilePrompt";
 import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
+import { getLastSend } from "../commands/send";
 
 function esc(s: string | null | undefined): string {
   return (s ?? "")
@@ -20,6 +20,13 @@ function getNonce(): string {
   }
   return text;
 }
+
+const PROVIDER_LABEL: Record<string, string> = {
+  code: "claude code",
+  desktop: "claude app",
+  browser: "claude.ai",
+  api: "anthropic api",
+};
 
 export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "checkpointView";
@@ -48,12 +55,13 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     webviewView.webview.onDidReceiveMessage(async (msg: { command?: string; value?: string }) => {
       switch (msg.command) {
         case "startTask":     await vscode.commands.executeCommand("checkpoint.startTask", msg.value); break;
+        case "renameTask":    await vscode.commands.executeCommand("checkpoint.renameTask", msg.value); break;
         case "addConstraint": await vscode.commands.executeCommand("checkpoint.addConstraint", msg.value); break;
         case "addNote":       await vscode.commands.executeCommand("checkpoint.addNote", msg.value); break;
         case "addFailed":     await vscode.commands.executeCommand("checkpoint.addFailed", msg.value); break;
         case "savePoint":     await vscode.commands.executeCommand("checkpoint.savePoint"); break;
         case "compile":       await vscode.commands.executeCommand("checkpoint.compile"); break;
-        case "askClaude":     await vscode.commands.executeCommand("checkpoint.askClaude"); break;
+        case "send":          await vscode.commands.executeCommand("checkpoint.send"); return;
         case "setApiKey":     await vscode.commands.executeCommand("checkpoint.setApiKey"); break;
         case "clearAsk":      clearLastAsk(); break;
         case "changeProvider": await vscode.commands.executeCommand("checkpoint.changeAiProvider"); break;
@@ -87,27 +95,27 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
 
   private getHtml(webview: vscode.Webview): string {
     const state = loadState(this.root);
-    // Always pull git fresh so changed files reflect real current repo state.
     const git = getGitContext(this.root);
-    const last = getLastCompile();
     const ask = getLastAsk();
     const askPending = isAskPending();
+    const lastSend = getLastSend();
     const nonce = getNonce();
 
-    const hasTask = !!state && state.status === "active";
     const noGit = git.branch === "no git";
+    const provider = this.aiProvider;
+    const isApi = provider === "api";
+    const needsKey = isApi && !this.hasApiKey;
 
-    // ---- Header ----
+    // ---- Header: task name is click-to-rename ----
     let headerSection: string;
     if (state) {
-      const dotClass = hasTask ? "active" : "idle";
       const branchTag = !noGit ? `<span class="branch">${esc(git.branch)}</span>` : "";
       headerSection = `
         <div class="section">
           <div class="status">
             <div class="status-left">
-              <span class="dot ${dotClass}"></span>
-              <span class="goal">${esc(state.taskGoal)}</span>
+              <span class="dot active"></span>
+              <button class="goal-btn" data-action="renameTask" data-ph="rename task" data-prefill="${esc(state.taskGoal)}">${esc(state.taskGoal)}</button>
               ${state.autoDetected ? `<span class="autotag">[auto]</span>` : ""}
             </div>
             ${branchTag}
@@ -116,25 +124,35 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     } else {
       const auto = getAutoContext(this.root);
       const suggest = auto.suggestedTask
-        ? `
-            <div class="suggest">
-              <span class="suggest-text">detected: ${esc(auto.suggestedTask)}</span>
-              <button class="usethis" id="usethis" data-value="${esc(auto.suggestedTask)}">use this</button>
-            </div>`
-        : "";
+        ? `<button class="usethis" data-action="startTask" data-prefill="${esc(auto.suggestedTask)}" data-ph="start task">start: ${esc(auto.suggestedTask)}</button>`
+        : `<button class="goal-btn muted" data-action="startTask" data-ph="describe the task">click to name a task</button>`;
       headerSection = `
         <div class="section">
           <div class="status">
             <div class="status-left">
               <span class="dot idle"></span>
-              <span class="goal muted">no active task</span>
+              ${suggest}
             </div>
           </div>
-          ${suggest}
         </div>`;
     }
 
-    // ---- Saved context (omit empty sections) ----
+    // ---- Actions: 3 chips + checkpoint ----
+    const actionsSection = `
+      <div class="section">
+        <div class="actions">
+          <button class="chip" data-action="addConstraint" data-ph="constraint: don't ...">+ constraint</button>
+          <button class="chip" data-action="addFailed"     data-ph="what already failed?">+ failed</button>
+          <button class="chip" data-action="addNote"       data-ph="note">+ note</button>
+        </div>
+        <button class="chip checkpoint full" data-cmd="savePoint">&#9673; save checkpoint</button>
+        <div class="inputrow" id="inputrow" style="display:none;">
+          <input class="inlineinput" id="inlineinput" type="text" />
+          <button class="savebtn" id="savebtn">save</button>
+        </div>
+      </div>`;
+
+    // ---- Saved context ----
     const constraintsSection = state && state.constraints.length
       ? `
         <div class="section">
@@ -168,33 +186,24 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>`
       : "";
 
-    // ---- Changed files (fresh from git; hidden if no git or none) ----
-    const filesSection = !noGit && git.changedFiles.length
-      ? `
-        <div class="section">
-          <div class="label">changed files</div>
-          ${git.changedFiles
-            .map((f) => {
-              const name = f.split(/[\\/]/).pop() ?? f;
-              return `<div class="file"><span class="sq">&#9642;</span>${esc(name)}</div>`;
-            })
-            .join("")}
-        </div>`
-      : "";
-
-    // ---- AI section ----
-    const providerLabels: Record<string, string> = {
-      code: "open in claude code",
-      desktop: "open in claude app",
-      browser: "open in claude.ai",
-      api: "ask claude",
-    };
-    const baseLabel = providerLabels[this.aiProvider ?? "api"];
-    const askLabel = askPending ? "asking..." : baseLabel;
-    const askDisabled = askPending ? "disabled" : "";
-
-    // Only the API path shows the key affordance + inline response.
-    const isApi = this.aiProvider === "api" || this.aiProvider === undefined;
+    // ---- The primary action: SEND ----
+    const routeLabel = provider
+      ? `via ${PROVIDER_LABEL[provider]}`
+      : "pick a claude provider";
+    const lastLine = lastSend
+      ? `${lastSend.beforeLines.toLocaleString()} &rarr; ${lastSend.afterLines.toLocaleString()} lines &middot; ${lastSend.reductionPercent}% smaller &middot; ${esc(
+          new Date(lastSend.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        )}`
+      : "one click compiles context and sends";
+    const noTask = !state;
+    const sendLabel = askPending
+      ? "sending..."
+      : noTask
+      ? "name a task first"
+      : provider
+      ? "send to claude"
+      : "set up claude →";
+    const sendDisabled = askPending || noTask ? "disabled" : "";
 
     const respBlock = isApi && ask
       ? (() => {
@@ -213,30 +222,28 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
         })()
       : "";
 
-    const keyButton = isApi
-      ? `<button class="key-btn" data-cmd="setApiKey">${this.hasApiKey ? "key set" : "set key"}</button>`
-      : "";
-    const keyWarning = isApi && !this.hasApiKey
-      ? `<div class="key-warning">add an anthropic api key to enable</div>`
-      : "";
+    const utilityRow = (() => {
+      const items: string[] = [];
+      if (provider) items.push(`<button class="link" data-cmd="changeProvider">change</button>`);
+      else items.push(`<button class="link" data-cmd="changeProvider">choose provider</button>`);
+      items.push(`<button class="link" data-cmd="compile">copy only</button>`);
+      if (needsKey) items.push(`<button class="link primary-link" data-cmd="setApiKey">add api key</button>`);
+      else if (isApi) items.push(`<button class="link" data-cmd="setApiKey">change key</button>`);
+      items.push(`<button class="link" data-cmd="resetSettings">reset</button>`);
+      return items.join(`<span class="link-sep">&middot;</span>`);
+    })();
 
-    const aiSection = `
-      <div class="section">
-        <div class="ai-row">
-          <button class="ask-btn" data-cmd="askClaude" ${askDisabled}>${askLabel}</button>
-          ${keyButton}
-        </div>
-        ${keyWarning}
-        <div class="ai-links">
-          <button class="link" data-cmd="changeProvider">change provider</button>
-          <span class="link-sep">&middot;</span>
-          <button class="link" data-cmd="resetSettings">reset</button>
-        </div>
+    const sendSection = `
+      <div class="section send-section">
+        <button class="send-btn" data-cmd="send" ${sendDisabled}>${sendLabel}</button>
+        <div class="route">${routeLabel}</div>
+        <div class="stats">${lastLine}</div>
+        <div class="ai-links">${utilityRow}</div>
         ${respBlock}
       </div>`;
 
-    // ---- MCP setup snippet (only for subscription-via-Claude paths) ----
-    const showMcp = this.aiProvider === "code" || this.aiProvider === "desktop";
+    // ---- MCP setup (collapsible, only when Claude Code or app) ----
+    const showMcp = provider === "code" || provider === "desktop";
     const mcpJson = `{
   "checkpoint": {
     "command": "npx",
@@ -246,20 +253,30 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     const mcpSection = showMcp
       ? `
         <div class="section">
-          <div class="label-row">
-            <span class="label">claude code integration</span>
-            <button class="link" data-cmd="copyMcpConfig">copy config</button>
-          </div>
-          <div class="mcp-help">Add to your Claude Code MCP settings:</div>
-          <pre class="mcp-code">${esc(mcpJson)}</pre>
-          <div class="mcp-help">Once connected, Claude can read and update your Checkpoint context automatically.</div>
+          <details class="mcp">
+            <summary>
+              <span class="label">connect claude code (mcp)</span>
+              <button class="link" data-cmd="copyMcpConfig">copy config</button>
+            </summary>
+            <div class="mcp-help">Add to your Claude Code MCP settings:</div>
+            <pre class="mcp-code">${esc(mcpJson)}</pre>
+            <div class="mcp-help">Then Claude can read and update Checkpoint automatically.</div>
+          </details>
         </div>`
       : "";
 
-    const compileStats = last
-      ? `<div class="cstats">${last.beforeLines.toLocaleString()} &rarr; ${last.afterLines.toLocaleString()} lines  &middot;  ${last.reductionPercent}% smaller  &middot;  ${esc(
-          new Date(last.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        )}</div>`
+    // ---- Changed files ----
+    const filesSection = !noGit && git.changedFiles.length
+      ? `
+        <div class="section files-section">
+          <div class="label">changed files (${git.changedFiles.length})</div>
+          ${git.changedFiles
+            .map((f) => {
+              const name = f.split(/[\\/]/).pop() ?? f;
+              return `<div class="file"><span class="sq">&#9642;</span>${esc(name)}</div>`;
+            })
+            .join("")}
+        </div>`
       : "";
 
     return `<!DOCTYPE html>
@@ -271,9 +288,7 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style nonce="${nonce}">
     * { box-sizing: border-box; }
-
     html, body { margin: 0; padding: 0; }
-
     body {
       font-family: var(--vscode-editor-font-family);
       font-size: 12px;
@@ -283,51 +298,46 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       overflow-y: auto;
       overflow-x: hidden;
     }
-
     ::-webkit-scrollbar { width: 4px; }
     ::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background); }
     ::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground); }
 
-    /* padding reduced ~20% for a tighter, tool-like feel */
     .section {
       padding: 8px 10px;
       border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
     }
     .section:last-child { border-bottom: none; }
+    .send-section { padding: 10px; }
 
-    /* ---- Header status row ---- */
-    .status {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .status-left {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      flex: 1;
-    }
+    /* ---- Header ---- */
+    .status { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .status-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
     .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
     .dot.active { background: #4CAF50; }
-    .dot.idle { background: #555; }
-    .goal {
+    .dot.idle { background: #666; }
+    .goal-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--vscode-editor-foreground);
+      font-family: var(--vscode-editor-font-family);
       font-size: 13px;
       font-weight: 500;
-      color: var(--vscode-editor-foreground);
+      text-align: left;
+      cursor: pointer;
+      min-width: 0;
+      flex: 1;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      min-width: 0;
     }
-    .goal.muted { color: var(--vscode-descriptionForeground); font-weight: 400; }
+    .goal-btn:hover { text-decoration: underline; text-decoration-color: var(--vscode-descriptionForeground); }
+    .goal-btn.muted { color: var(--vscode-descriptionForeground); font-weight: 400; }
     .autotag {
       flex: none;
       font-size: 9px;
       opacity: 0.5;
       color: var(--vscode-descriptionForeground);
-      margin-left: 6px;
       white-space: nowrap;
     }
     .branch {
@@ -339,41 +349,29 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       font-family: var(--vscode-editor-font-family);
       white-space: nowrap;
     }
-
-    /* ---- Auto-context suggestion ---- */
-    .suggest {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 6px;
-    }
-    .suggest-text {
-      flex: 1;
-      min-width: 0;
-      font-size: 11px;
-      color: var(--vscode-descriptionForeground);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
     .usethis {
-      flex: none;
       background: transparent;
       border: none;
       color: var(--vscode-editor-foreground);
       font-family: var(--vscode-editor-font-family);
-      font-size: 10px;
-      letter-spacing: 0.06em;
+      font-size: 12px;
       cursor: pointer;
-      opacity: 0.6;
+      opacity: 0.85;
+      text-align: left;
+      min-width: 0;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .usethis:hover { opacity: 1; }
+    .usethis:hover { opacity: 1; text-decoration: underline; }
 
-    /* ---- Quick action chips: editor-native cursor-line feel ---- */
+    /* ---- Chips (3 columns) ---- */
     .actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5px;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 4px;
+      margin-bottom: 4px;
     }
     .chip {
       height: 24px;
@@ -387,31 +385,26 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       font-family: var(--vscode-editor-font-family);
       font-size: 11px;
       cursor: pointer;
-      padding: 0 6px;
+      padding: 0 4px;
       user-select: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .chip:hover {
       color: var(--vscode-editor-foreground);
       background: var(--vscode-list-hoverBackground);
       border-left: 2px solid var(--vscode-editor-foreground);
     }
-    .chip:active { opacity: 0.8; }
-    .chip.full { grid-column: 1 / -1; }
-    /* checkpoint is rarer: de-emphasised until hover */
-    .chip.checkpoint { opacity: 0.5; }
+    .chip.full { width: 100%; margin-top: 2px; }
+    .chip.checkpoint { opacity: 0.55; justify-content: center; }
     .chip.checkpoint:hover { opacity: 1; }
 
-    /* ---- Inline input row ---- */
-    .inputrow {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 6px;
-    }
+    /* ---- Inline input ---- */
+    .inputrow { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
     .inlineinput {
       flex: 1;
       width: 100%;
-      box-sizing: border-box;
       background: var(--vscode-input-background);
       border: 1px solid var(--vscode-focusBorder);
       border-radius: 0;
@@ -422,7 +415,6 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     }
     .inlineinput:focus { outline: none; }
     .savebtn {
-      flex: none;
       background: transparent;
       border: none;
       color: var(--vscode-editor-foreground);
@@ -432,21 +424,21 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       cursor: pointer;
     }
 
-    /* ---- Labels & badges ---- */
+    /* ---- Labels & items ---- */
     .label {
       font-size: 9px;
       letter-spacing: 0.12em;
       text-transform: uppercase;
       font-weight: 400;
       color: var(--vscode-descriptionForeground);
-      opacity: 0.5;
+      opacity: 0.55;
     }
     .section:hover .label { opacity: 1; }
     .label-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
     }
     .badge {
       min-width: 16px;
@@ -459,114 +451,90 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       background: var(--vscode-badge-background);
       color: var(--vscode-badge-foreground);
     }
-
-    /* ---- Saved context items ---- */
     .item {
       padding: 3px 8px 3px 10px;
       font-size: 11px;
       border-left: 2px solid;
       margin: 1px 0;
       color: var(--vscode-editor-foreground);
-      font-family: var(--vscode-editor-font-family);
       word-break: break-word;
     }
     .constraint { border-color: #4FC3F7; }
     .failed { border-color: #FFB74D; }
     .note { border-color: #888; }
 
-    /* ---- Compile: stark inverted button, not AI-blue ---- */
-    .compile-btn {
+    /* ---- SEND: the star ---- */
+    .send-btn {
       background: var(--vscode-editor-foreground);
       color: var(--vscode-editor-background);
       border: none;
       border-radius: 0;
       width: 100%;
-      height: 26px;
-      font-size: 10px;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      font-family: var(--vscode-editor-font-family);
-      cursor: pointer;
-      opacity: 1;
-    }
-    .compile-btn:hover { opacity: 0.85; }
-    .cstats {
-      font-size: 10px;
-      opacity: 0.6;
-      letter-spacing: 0.02em;
-      margin-top: 4px;
-      color: var(--vscode-descriptionForeground);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    /* ---- Changed files ---- */
-    .file {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-family: var(--vscode-editor-font-family);
+      height: 32px;
       font-size: 11px;
-      color: var(--vscode-editor-foreground);
-      padding: 2px 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .sq { color: var(--vscode-terminal-ansiYellow, #FFB74D); font-size: 10px; flex: none; }
-
-    /* ---- AI section ---- */
-    .ai-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 6px;
-    }
-    .ask-btn {
-      flex: 1;
-      background: transparent;
-      border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
-      border-radius: 0;
-      height: 24px;
-      color: var(--vscode-editor-foreground);
-      font-family: var(--vscode-editor-font-family);
-      font-size: 10px;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.16em;
       text-transform: uppercase;
+      font-family: var(--vscode-editor-font-family);
+      font-weight: 600;
       cursor: pointer;
     }
-    .ask-btn:hover { background: var(--vscode-list-hoverBackground); }
-    .ask-btn[disabled] { opacity: 0.5; cursor: progress; }
-    .key-btn {
-      flex: none;
-      background: transparent;
-      border: none;
-      color: var(--vscode-descriptionForeground);
-      font-family: var(--vscode-editor-font-family);
+    .send-btn:hover { opacity: 0.88; }
+    .send-btn[disabled] { opacity: 0.5; cursor: progress; }
+    .route {
+      margin-top: 5px;
       font-size: 10px;
       letter-spacing: 0.06em;
-      cursor: pointer;
-      opacity: 0.7;
-    }
-    .key-btn:hover { opacity: 1; color: var(--vscode-editor-foreground); }
-    .key-warning {
-      font-size: 10px;
       color: var(--vscode-descriptionForeground);
-      margin-top: 4px;
-      opacity: 0.7;
+      text-align: center;
     }
-    .resp {
+    .stats {
+      font-size: 10px;
+      opacity: 0.55;
+      color: var(--vscode-descriptionForeground);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---- Links row ---- */
+    .ai-links {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 4px;
       margin-top: 8px;
+    }
+    .link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--vscode-descriptionForeground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      cursor: pointer;
+      opacity: 0.6;
+    }
+    .link:hover { opacity: 1; color: var(--vscode-editor-foreground); }
+    .link.primary-link { color: var(--vscode-textLink-foreground, #4FC3F7); opacity: 1; }
+    .link-sep {
+      color: var(--vscode-descriptionForeground);
+      opacity: 0.35;
+      font-size: 10px;
+    }
+
+    /* ---- API response ---- */
+    .resp {
+      margin-top: 10px;
       border-left: 2px solid var(--vscode-textLink-foreground, #4FC3F7);
       padding: 6px 8px;
       background: var(--vscode-textBlockQuote-background, transparent);
       font-size: 11px;
-      max-height: 240px;
+      max-height: 260px;
       overflow-y: auto;
       white-space: pre-wrap;
       word-break: break-word;
-      font-family: var(--vscode-editor-font-family);
     }
     .resp.err { border-color: #E57373; color: var(--vscode-errorForeground, #E57373); }
     .resp-head {
@@ -591,31 +559,16 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     }
     .dismiss:hover { opacity: 1; }
 
-    .ai-links {
+    /* ---- MCP ---- */
+    details.mcp summary {
       display: flex;
       align-items: center;
-      gap: 6px;
-      margin-top: 6px;
-    }
-    .link {
-      background: transparent;
-      border: none;
-      padding: 0;
-      color: var(--vscode-descriptionForeground);
-      font-family: var(--vscode-editor-font-family);
-      font-size: 10px;
-      letter-spacing: 0.04em;
+      justify-content: space-between;
       cursor: pointer;
-      opacity: 0.55;
+      list-style: none;
     }
-    .link:hover { opacity: 1; color: var(--vscode-editor-foreground); }
-    .link-sep {
-      color: var(--vscode-descriptionForeground);
-      opacity: 0.4;
-      font-size: 10px;
-    }
-
-    /* ---- MCP integration block ---- */
+    details.mcp summary::-webkit-details-marker { display: none; }
+    details.mcp[open] summary { margin-bottom: 6px; }
     .mcp-help {
       font-size: 10px;
       color: var(--vscode-descriptionForeground);
@@ -631,40 +584,34 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       margin: 4px 0;
       white-space: pre;
       overflow-x: auto;
-      color: var(--vscode-editor-foreground);
     }
+
+    /* ---- Files ---- */
+    .files-section { opacity: 0.75; }
+    .files-section:hover { opacity: 1; }
+    .file {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--vscode-editor-font-family);
+      font-size: 11px;
+      color: var(--vscode-editor-foreground);
+      padding: 2px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sq { color: var(--vscode-terminal-ansiYellow, #FFB74D); font-size: 10px; flex: none; }
   </style>
 </head>
 <body>
   ${headerSection}
-
-  <div class="section">
-    <div class="actions">
-      <button class="chip" data-action="startTask" data-ph="describe the task">+ task</button>
-      <button class="chip" data-action="addConstraint" data-ph="add a constraint">+ constraint</button>
-      <button class="chip" data-action="addNote" data-ph="add a note">+ note</button>
-      <button class="chip" data-action="addFailed" data-ph="what failed?">+ failed</button>
-      <button class="chip checkpoint full" data-cmd="savePoint">&#9673; checkpoint</button>
-    </div>
-    <div class="inputrow" id="inputrow" style="display:none;">
-      <input class="inlineinput" id="inlineinput" type="text" />
-      <button class="savebtn" id="savebtn">save</button>
-    </div>
-  </div>
-
+  ${actionsSection}
   ${constraintsSection}
   ${failedSection}
   ${notesSection}
-
-  <div class="section">
-    <button class="compile-btn" data-cmd="compile">compile prompt</button>
-    ${compileStats}
-  </div>
-
-  ${aiSection}
-
+  ${sendSection}
   ${mcpSection}
-
   ${filesSection}
 
   <script nonce="${nonce}">
@@ -674,12 +621,13 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     const saveBtn = document.getElementById('savebtn');
     let activeAction = null;
 
-    function openInput(action, ph) {
+    function openInput(action, ph, prefill) {
       activeAction = action;
       input.placeholder = ph || '';
-      input.value = '';
+      input.value = prefill || '';
       row.style.display = 'flex';
       input.focus();
+      if (prefill) input.select();
     }
     function closeInput() {
       activeAction = null;
@@ -695,29 +643,26 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       }
     }
 
-    // Action chips open an inline input row (others collapse)
+    // All [data-action] elements open the input row
     document.querySelectorAll('[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const action = btn.getAttribute('data-action');
         if (activeAction === action) { closeInput(); return; }
-        openInput(action, btn.getAttribute('data-ph'));
+        openInput(
+          action,
+          btn.getAttribute('data-ph'),
+          btn.getAttribute('data-prefill')
+        );
       });
     });
 
-    // Direct-command buttons (checkpoint, compile)
+    // Direct-command buttons (send, savePoint, links)
     document.querySelectorAll('[data-cmd]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         vscode.postMessage({ command: btn.getAttribute('data-cmd') });
       });
     });
-
-    // "use this" suggestion → start task pre-filled
-    const useBtn = document.getElementById('usethis');
-    if (useBtn) {
-      useBtn.addEventListener('click', () => {
-        vscode.postMessage({ command: 'startTask', value: useBtn.getAttribute('data-value') });
-      });
-    }
 
     saveBtn.addEventListener('click', submitInput);
     input.addEventListener('keydown', (e) => {
