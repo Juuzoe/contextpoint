@@ -115,8 +115,8 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
           <div class="status">
             <div class="status-left">
               <span class="dot active"></span>
-              <button class="goal-btn" data-action="renameTask" data-ph="rename task" data-prefill="${esc(state.taskGoal)}">${esc(state.taskGoal)}</button>
-              ${state.autoDetected ? `<span class="autotag">[auto]</span>` : ""}
+              <button class="goal-btn" data-action="renameTask" data-ph="rename task" data-prefill="${esc(state.taskGoal)}" title="Click to rename this task">${esc(state.taskGoal)}</button>
+              ${state.autoDetected ? `<span class="autotag" title="Detected from your latest git commit">[auto]</span>` : ""}
             </div>
             ${branchTag}
           </div>
@@ -142,11 +142,11 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
       ? `
       <div class="section">
         <div class="actions">
-          <button class="chip" data-action="addConstraint" data-ph="constraint: don't ...">+ constraint</button>
-          <button class="chip" data-action="addFailed"     data-ph="what already failed?">+ failed</button>
-          <button class="chip" data-action="addNote"       data-ph="note">+ note</button>
+          <button class="chip" data-action="addConstraint" data-ph="constraint: don't ..." title="A rule Claude must not violate">+ constraint</button>
+          <button class="chip" data-action="addFailed"     data-ph="what already failed?" title="Something already tried that didn't work — Claude won't repeat it">+ failed</button>
+          <button class="chip" data-action="addNote"       data-ph="note"                 title="Reference info about the codebase or task">+ note</button>
         </div>
-        <button class="chip checkpoint full" data-cmd="savePoint">&#9673; save checkpoint</button>
+        <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save checkpoint</button>
         <div class="inputrow" id="inputrow" style="display:none;">
           <input class="inlineinput" id="inlineinput" type="text" />
           <button class="savebtn" id="savebtn">save</button>
@@ -198,12 +198,16 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     const routeLabel = provider
       ? `via ${PROVIDER_LABEL[provider]}`
       : "pick a claude provider";
+    const noTask = !state;
     const lastLine = lastSend
       ? `${lastSend.beforeLines.toLocaleString()} &rarr; ${lastSend.afterLines.toLocaleString()} lines &middot; ${lastSend.reductionPercent}% smaller &middot; ${esc(
           new Date(lastSend.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         )}`
-      : "one click compiles context and sends";
-    const noTask = !state;
+      : noTask
+      ? "name a task, then send with one click"
+      : provider
+      ? "one click compiles context and sends"
+      : "pick a provider to enable one-click sending";
     const sendLabel = askPending
       ? "sending..."
       : noTask
