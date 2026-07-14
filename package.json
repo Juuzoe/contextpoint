@@ -99,6 +99,7 @@
     "build": "tsc",
     "build:mcp": "tsc",
     "watch": "tsc -watch",
+    "test": "tsc && node test/run.mjs",
     "vscode:prepublish": "tsc"
   },
   "devDependencies": {
