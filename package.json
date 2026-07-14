@@ -1,7 +1,7 @@
 {
-  "name": "checkpoint-ctx",
-  "displayName": "Checkpoint",
-  "description": "Preserve AI coding context. Compile compact prompts for Claude, Codex, Cursor.",
+  "name": "contextpoint",
+  "displayName": "Contextpoint",
+  "description": "Preserve AI coding context. Auto-compile compact prompts for Claude, Codex, and Cursor.",
   "version": "0.3.0",
   "publisher": "checkpoint-dev",
   "engines": {
@@ -16,62 +16,62 @@
   ],
   "main": "./dist/extension.js",
   "bin": {
-    "checkpoint-ctx": "./dist/mcp/index.js"
+    "contextpoint": "./dist/mcp/index.js"
   },
   "contributes": {
     "commands": [
       {
-        "command": "checkpoint.startTask",
-        "title": "Checkpoint: Start New Task"
+        "command": "contextpoint.startTask",
+        "title": "Contextpoint: Start New Task"
       },
       {
-        "command": "checkpoint.renameTask",
-        "title": "Checkpoint: Rename Task"
+        "command": "contextpoint.renameTask",
+        "title": "Contextpoint: Rename Task"
       },
       {
-        "command": "checkpoint.send",
-        "title": "Checkpoint: Send to Claude"
+        "command": "contextpoint.send",
+        "title": "Contextpoint: Send to Claude"
       },
       {
-        "command": "checkpoint.addConstraint",
-        "title": "Checkpoint: Add Constraint"
+        "command": "contextpoint.addConstraint",
+        "title": "Contextpoint: Add Constraint"
       },
       {
-        "command": "checkpoint.addNote",
-        "title": "Checkpoint: Add Note"
+        "command": "contextpoint.addNote",
+        "title": "Contextpoint: Add Note"
       },
       {
-        "command": "checkpoint.addFailed",
-        "title": "Checkpoint: Add Failed Attempt"
+        "command": "contextpoint.addFailed",
+        "title": "Contextpoint: Add Failed Attempt"
       },
       {
-        "command": "checkpoint.savePoint",
-        "title": "Checkpoint: Save Checkpoint"
+        "command": "contextpoint.savePoint",
+        "title": "Contextpoint: Save Snapshot"
       },
       {
-        "command": "checkpoint.compile",
-        "title": "Checkpoint: Compile Prompt"
+        "command": "contextpoint.compile",
+        "title": "Contextpoint: Compile Prompt"
       },
       {
-        "command": "checkpoint.setApiKey",
-        "title": "Checkpoint: Set Anthropic API Key"
+        "command": "contextpoint.setApiKey",
+        "title": "Contextpoint: Set Anthropic API Key"
       },
       {
-        "command": "checkpoint.askClaude",
-        "title": "Checkpoint: Ask Claude"
+        "command": "contextpoint.askClaude",
+        "title": "Contextpoint: Ask Claude"
       },
       {
-        "command": "checkpoint.changeAiProvider",
-        "title": "Checkpoint: Change AI Provider"
+        "command": "contextpoint.changeAiProvider",
+        "title": "Contextpoint: Change AI Provider"
       },
       {
-        "command": "checkpoint.resetSettings",
-        "title": "Checkpoint: Reset AI Settings"
+        "command": "contextpoint.resetSettings",
+        "title": "Contextpoint: Reset AI Settings"
       }
     ],
     "keybindings": [
       {
-        "command": "checkpoint.send",
+        "command": "contextpoint.send",
         "key": "ctrl+alt+s",
         "mac": "cmd+alt+s"
       }
@@ -79,17 +79,17 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "checkpoint",
-          "title": "Checkpoint",
+          "id": "contextpoint",
+          "title": "Contextpoint",
           "icon": "$(bookmark)"
         }
       ]
     },
     "views": {
-      "checkpoint": [
+      "contextpoint": [
         {
-          "id": "checkpointView",
-          "name": "Checkpoint",
+          "id": "contextpointView",
+          "name": "Contextpoint",
           "type": "webview"
         }
       ]

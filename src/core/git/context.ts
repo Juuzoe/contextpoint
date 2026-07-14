@@ -1,9 +1,22 @@
 import { execSync } from "child_process";
 import { GitContext } from "../state/types";
 
+// getGitContext runs on every sidebar render, so a git command that blocks
+// (credential prompt, slow network remote, pathological repo) would freeze the
+// whole extension host. Cap both wall time and output size, and never let git
+// open an interactive prompt.
+const GIT_TIMEOUT_MS = 3000;
+const GIT_MAX_BUFFER = 8 * 1024 * 1024;
+
 function run(cmd: string, cwd: string): string {
   try {
-    return execSync(cmd, { cwd, stdio: ["pipe", "pipe", "pipe"] })
+    return execSync(cmd, {
+      cwd,
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: GIT_MAX_BUFFER,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
+    })
       .toString()
       .trim();
   } catch {

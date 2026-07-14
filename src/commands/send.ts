@@ -7,10 +7,30 @@ import { openInClaudeDesktop } from "./openInClaudeDesktop";
 import { openInClaude } from "./openInClaude";
 import { askClaudeApi } from "./askClaude";
 
+// Guards against an impatient double-click firing two sends. On the API path
+// that would be billed twice; on the deep-link paths it opens two chats.
+let inFlight = false;
+
 // One-click "do the thing": compile the current context, write CLAUDE.md,
 // and route to the active provider. If no provider is set, run the picker
 // inline; if API + no key, kick off the key prompt.
 export async function send(
+  root: string,
+  context: vscode.ExtensionContext,
+  channel: vscode.OutputChannel,
+  refresh: () => void
+): Promise<void> {
+  if (inFlight) return;
+  inFlight = true;
+  try {
+    await runSend(root, context, channel, refresh);
+  } finally {
+    inFlight = false;
+    refresh();
+  }
+}
+
+async function runSend(
   root: string,
   context: vscode.ExtensionContext,
   channel: vscode.OutputChannel,
@@ -107,3 +127,4 @@ export interface LastSend {
 let lastSend: LastSend | null = null;
 export function getLastSend(): LastSend | null { return lastSend; }
 export function setLastSend(s: LastSend): void { lastSend = s; }
+export function clearLastSend(): void { lastSend = null; }

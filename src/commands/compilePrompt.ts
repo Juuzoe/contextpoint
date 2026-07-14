@@ -17,7 +17,7 @@ export function getLastCompile(): LastCompile | null {
 
 export async function compilePrompt(root: string, channel: vscode.OutputChannel): Promise<void> {
   const state = loadState(root);
-  if (!state) { vscode.window.showErrorMessage("No active task. Run Checkpoint: Start New Task first."); return; }
+  if (!state) { vscode.window.showErrorMessage("No active task. Run Contextpoint: Start New Task first."); return; }
 
   const git = getGitContext(root);
 

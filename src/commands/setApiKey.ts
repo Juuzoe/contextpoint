@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 
-export const API_KEY_SECRET = "checkpoint.anthropicApiKey";
+export const API_KEY_SECRET = "contextpoint.anthropicApiKey";
 
 export async function setApiKey(secrets: vscode.SecretStorage): Promise<boolean> {
   const existing = await secrets.get(API_KEY_SECRET);
   const value = await vscode.window.showInputBox({
-    title: "Checkpoint — Anthropic API Key",
+    title: "Contextpoint — Anthropic API Key",
     prompt: existing
       ? "Replace your stored Anthropic API key (leave empty to clear)"
       : "Paste your Anthropic API key. Stored securely via VS Code SecretStorage.",
@@ -25,12 +25,12 @@ export async function setApiKey(secrets: vscode.SecretStorage): Promise<boolean>
   const trimmed = value.trim();
   if (trimmed === "") {
     await secrets.delete(API_KEY_SECRET);
-    vscode.window.showInformationMessage("Checkpoint: API key cleared.");
+    vscode.window.showInformationMessage("Contextpoint: API key cleared.");
     return false;
   }
 
   await secrets.store(API_KEY_SECRET, trimmed);
-  vscode.window.showInformationMessage("Checkpoint: API key saved.");
+  vscode.window.showInformationMessage("Contextpoint: API key saved.");
   return true;
 }
 

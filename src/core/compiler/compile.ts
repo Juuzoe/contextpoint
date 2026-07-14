@@ -20,8 +20,12 @@ function buildBaseline(state: CheckpointState, git: GitContext): string {
     .join("\n");
 }
 
-function buildPrompt(state: CheckpointState, git: GitContext, openFiles: string[]): string {
-  const blocks: string[] = ["# checkpoint prompt"];
+function buildPrompt(
+  state: CheckpointState,
+  git: GitContext,
+  openFiles: string[]
+): { prompt: string; included: string[] } {
+  const blocks: string[] = ["# contextpoint prompt"];
   const included: string[] = [];
 
   blocks.push(`## task\n${state.taskGoal}`);
@@ -76,17 +80,17 @@ function buildPrompt(state: CheckpointState, git: GitContext, openFiles: string[
     `## instructions\nUse the context above as the source of truth.\nFocus only on the task. Do not redo completed work.\nAsk for the smallest specific file if you need more info.`
   );
 
-  return blocks.join("\n\n");
+  return { prompt: blocks.join("\n\n"), included };
 }
 
 export function compile(state: CheckpointState, git: GitContext, openFiles: string[] = []): CompileResult {
   const baseline = buildBaseline(state, git);
-  const prompt = buildPrompt(state, git, openFiles);
+  const { prompt, included } = buildPrompt(state, git, openFiles);
 
   // Honest baseline: a realistic conversation length plus actual state content.
   const beforeLines = BASELINE_CONVERSATION_LINES + baseline.split("\n").length;
   const afterLines = prompt.split("\n").length;
   const reductionPercent = Math.max(0, Math.round((1 - afterLines / beforeLines) * 100));
 
-  return { prompt, beforeLines, afterLines, reductionPercent, includedSections: [] };
+  return { prompt, beforeLines, afterLines, reductionPercent, includedSections: included };
 }

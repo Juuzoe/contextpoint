@@ -8,7 +8,7 @@ export async function renameTask(root: string, value?: string): Promise<void> {
   const state = loadState(root);
   if (!state) {
     // No task yet — fall through to the full start flow.
-    await vscode.commands.executeCommand("checkpoint.startTask", value);
+    await vscode.commands.executeCommand("contextpoint.startTask", value);
     return;
   }
 

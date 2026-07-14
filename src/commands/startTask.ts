@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { initState, loadState, saveState, getAutoContext } from "../core/index";
+import { initState, loadState, saveState, getAutoContext, getGitContext } from "../core/index";
+import { writeClaudeMd } from "../core/claudeMd";
 
 export async function startTask(root: string, prefill?: string): Promise<void> {
   const existing = loadState(root);
@@ -23,6 +24,7 @@ export async function startTask(root: string, prefill?: string): Promise<void> {
   const auto = getAutoContext(root);
   created.importantFiles = auto.importantFiles;
   saveState(root, created);
+  writeClaudeMd(root, created, getGitContext(root));
 
-  vscode.window.showInformationMessage(`Checkpoint started: ${goal}`);
+  vscode.window.showInformationMessage(`Contextpoint started: ${goal}`);
 }

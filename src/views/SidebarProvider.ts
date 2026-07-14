@@ -28,8 +28,8 @@ const PROVIDER_LABEL: Record<string, string> = {
   api: "anthropic api",
 };
 
-export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
-  public static readonly viewType = "checkpointView";
+export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
+  public static readonly viewType = "contextpointView";
 
   private _view?: vscode.WebviewView;
   public hasApiKey = false;
@@ -54,21 +54,21 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
 
     webviewView.webview.onDidReceiveMessage(async (msg: { command?: string; value?: string }) => {
       switch (msg.command) {
-        case "startTask":     await vscode.commands.executeCommand("checkpoint.startTask", msg.value); break;
-        case "renameTask":    await vscode.commands.executeCommand("checkpoint.renameTask", msg.value); break;
-        case "addConstraint": await vscode.commands.executeCommand("checkpoint.addConstraint", msg.value); break;
-        case "addNote":       await vscode.commands.executeCommand("checkpoint.addNote", msg.value); break;
-        case "addFailed":     await vscode.commands.executeCommand("checkpoint.addFailed", msg.value); break;
-        case "savePoint":     await vscode.commands.executeCommand("checkpoint.savePoint"); break;
-        case "compile":       await vscode.commands.executeCommand("checkpoint.compile"); break;
-        case "send":          await vscode.commands.executeCommand("checkpoint.send"); return;
-        case "setApiKey":     await vscode.commands.executeCommand("checkpoint.setApiKey"); break;
+        case "startTask":     await vscode.commands.executeCommand("contextpoint.startTask", msg.value); break;
+        case "renameTask":    await vscode.commands.executeCommand("contextpoint.renameTask", msg.value); break;
+        case "addConstraint": await vscode.commands.executeCommand("contextpoint.addConstraint", msg.value); break;
+        case "addNote":       await vscode.commands.executeCommand("contextpoint.addNote", msg.value); break;
+        case "addFailed":     await vscode.commands.executeCommand("contextpoint.addFailed", msg.value); break;
+        case "savePoint":     await vscode.commands.executeCommand("contextpoint.savePoint"); break;
+        case "compile":       await vscode.commands.executeCommand("contextpoint.compile"); break;
+        case "send":          await vscode.commands.executeCommand("contextpoint.send"); return;
+        case "setApiKey":     await vscode.commands.executeCommand("contextpoint.setApiKey"); break;
         case "clearAsk":      clearLastAsk(); break;
-        case "changeProvider": await vscode.commands.executeCommand("checkpoint.changeAiProvider"); break;
-        case "resetSettings": await vscode.commands.executeCommand("checkpoint.resetSettings"); break;
+        case "changeProvider": await vscode.commands.executeCommand("contextpoint.changeAiProvider"); break;
+        case "resetSettings": await vscode.commands.executeCommand("contextpoint.resetSettings"); break;
         case "copyMcpConfig": {
           const snippet = JSON.stringify(
-            { checkpoint: { command: "npx", args: ["checkpoint-ctx"] } },
+            { contextpoint: { command: "npx", args: ["contextpoint"] } },
             null,
             2
           );
@@ -146,7 +146,7 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
           <button class="chip" data-action="addFailed"     data-ph="what already failed?" title="Something already tried that didn't work — Claude won't repeat it">+ failed</button>
           <button class="chip" data-action="addNote"       data-ph="note"                 title="Reference info about the codebase or task">+ note</button>
         </div>
-        <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save checkpoint</button>
+        <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save snapshot</button>
         <div class="inputrow" id="inputrow" style="display:none;">
           <input class="inlineinput" id="inlineinput" type="text" />
           <button class="savebtn" id="savebtn">save</button>
@@ -258,9 +258,9 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
     // ---- MCP setup (collapsible, only when Claude Code or app) ----
     const showMcp = provider === "code" || provider === "desktop";
     const mcpJson = `{
-  "checkpoint": {
+  "contextpoint": {
     "command": "npx",
-    "args": ["checkpoint-ctx"]
+    "args": ["contextpoint"]
   }
 }`;
     const mcpSection = showMcp
@@ -273,7 +273,7 @@ export class CheckpointSidebarProvider implements vscode.WebviewViewProvider {
             </summary>
             <div class="mcp-help">Add to your Claude Code MCP settings:</div>
             <pre class="mcp-code">${esc(mcpJson)}</pre>
-            <div class="mcp-help">Then Claude can read and update Checkpoint automatically.</div>
+            <div class="mcp-help">Then Claude can read and update Contextpoint automatically.</div>
           </details>
         </div>`
       : "";
