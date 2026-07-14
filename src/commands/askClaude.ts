@@ -34,7 +34,7 @@ export async function askClaudeApi(
       "Set API Key"
     );
     if (pick === "Set API Key") {
-      await vscode.commands.executeCommand("checkpoint.setApiKey");
+      await vscode.commands.executeCommand("contextpoint.setApiKey");
     }
     return;
   }
@@ -42,12 +42,18 @@ export async function askClaudeApi(
   pending = true;
   refresh();
 
-  const result = await callClaude(prompt, apiKey, {
-    system:
-      "You are assisting an engineer inside their editor. The user has compiled the context above using Checkpoint. Be concise, technical, and direct. Skip preamble.",
-  });
-
-  pending = false;
+  let result;
+  try {
+    result = await callClaude(prompt, apiKey, {
+      system:
+        "You are assisting an engineer inside their editor. The user has compiled the context above using Contextpoint. Be concise, technical, and direct. Skip preamble.",
+    });
+  } catch (e: any) {
+    // Never leave `pending` stuck true — that strands the button on "sending...".
+    result = { ok: false as const, message: `Unexpected error: ${e?.message ?? String(e)}` };
+  } finally {
+    pending = false;
+  }
 
   if (result.ok) {
     lastAsk = {

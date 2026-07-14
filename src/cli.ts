@@ -6,16 +6,16 @@ const root = process.cwd();
 
 function requireState() {
   const s = loadState(root);
-  if (!s) { console.error("No checkpoint found. Run: checkpoint init \"your task\""); process.exit(1); }
+  if (!s) { console.error("No checkpoint found. Run: contextpoint init \"your task\""); process.exit(1); }
   return s;
 }
 
 switch (cmd) {
   case "init": {
     const goal = args.join(" ");
-    if (!goal) { console.error("Usage: checkpoint init \"your task goal\""); process.exit(1); }
+    if (!goal) { console.error("Usage: contextpoint init \"your task goal\""); process.exit(1); }
     const s = initState(root, goal);
-    console.log(`✓ Checkpoint started: ${s.taskGoal}`);
+    console.log(`✓ Contextpoint started: ${s.taskGoal}`);
     break;
   }
 
@@ -67,7 +67,7 @@ switch (cmd) {
       summary: args.join(" ") || "checkpoint",
     });
     saveState(root, s);
-    console.log(`✓ Checkpoint saved on ${git.branch} @ ${git.commit}`);
+    console.log(`✓ Snapshot saved on ${git.branch} @ ${git.commit}`);
     break;
   }
 
@@ -91,12 +91,12 @@ switch (cmd) {
     console.log(`Commit:      ${git.commit ?? "unknown"}`);
     console.log(`Constraints: ${s.constraints.length}`);
     console.log(`Changed:     ${git.changedFiles.length} files`);
-    console.log(`Checkpoints: ${s.checkpoints.length}`);
+    console.log(`Snapshots: ${s.checkpoints.length}`);
     break;
   }
 
   default:
-    console.log("checkpoint <command>\n");
+    console.log("contextpoint <command>\n");
     console.log("  init \"task\"     start tracking a task");
     console.log("  constraint      add a constraint");
     console.log("  nongoal         add a non-goal");

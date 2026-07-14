@@ -1,5 +1,5 @@
 // Anthropic Messages API client. No SDK dependency — Node 18+ fetch is enough.
-// Keeps Checkpoint dependency-free and lets us ship the .vsix without bundling.
+// Keeps Contextpoint dependency-free and lets us ship the .vsix without bundling.
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
@@ -32,7 +32,7 @@ export async function callClaude(
   opts: ClaudeCallOptions = {}
 ): Promise<ClaudeResult | ClaudeError> {
   if (!apiKey) {
-    return { ok: false, kind: "no-key", message: "No Anthropic API key set. Run 'Checkpoint: Set API Key'." };
+    return { ok: false, kind: "no-key", message: "No Anthropic API key set. Run 'Contextpoint: Set API Key'." };
   }
 
   const model = opts.model ?? DEFAULT_MODEL;

@@ -10,7 +10,7 @@ import { compile } from "../core/compiler/compile";
 import { writeClaudeMd } from "../core/claudeMd";
 import { SavedCheckpoint } from "../core/state/types";
 
-const SERVER_NAME = "checkpoint";
+const SERVER_NAME = "contextpoint";
 const SERVER_VERSION = "0.3.0";
 
 const ROOT_PROP = {
@@ -22,7 +22,7 @@ const TOOLS = [
   {
     name: "get_context",
     description:
-      "Get the current Checkpoint context for this project — task, constraints, failed attempts, notes, changed files, and git state. Returns the compiled prompt.",
+      "Get the current Contextpoint context for this project — task, constraints, failed attempts, notes, changed files, and git state. Returns the compiled prompt.",
     inputSchema: {
       type: "object",
       properties: { root: ROOT_PROP },
@@ -31,7 +31,7 @@ const TOOLS = [
   },
   {
     name: "add_constraint",
-    description: "Save a constraint to Checkpoint — something Claude must not change or break.",
+    description: "Save a constraint to Contextpoint — something Claude must not change or break.",
     inputSchema: {
       type: "object",
       properties: {
@@ -80,7 +80,7 @@ const TOOLS = [
   },
   {
     name: "get_state",
-    description: "Get the raw Checkpoint state as JSON.",
+    description: "Get the raw Contextpoint state as JSON.",
     inputSchema: {
       type: "object",
       properties: { root: ROOT_PROP },
@@ -96,7 +96,7 @@ function text(s: string) {
 function requireState(root: string) {
   const state = loadState(root);
   if (!state) {
-    throw new Error(`No Checkpoint state at ${root}. Start a task in the VS Code panel first.`);
+    throw new Error(`No Contextpoint state at ${root}. Start a task in the VS Code panel first.`);
   }
   return state;
 }
@@ -163,10 +163,16 @@ export function createServer(): Server {
         state.checkpoints.push(cp);
         saveState(root, state);
         writeClaudeMd(root, state, git);
-        return text(`Checkpoint saved on ${git.branch ?? "unknown"} @ ${git.commit ?? "unknown"}`);
+        return text(`Snapshot saved on ${git.branch ?? "unknown"} @ ${git.commit ?? "unknown"}`);
       }
       case "get_state": {
         const state = loadState(root);
+        if (!state) {
+          return text(
+            `No Contextpoint task has been started for ${root} yet. ` +
+              `Ask the user to name a task in the Contextpoint panel, or start one for them.`
+          );
+        }
         return text(JSON.stringify(state, null, 2));
       }
       default:

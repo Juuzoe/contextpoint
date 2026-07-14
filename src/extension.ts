@@ -10,7 +10,7 @@ import { setApiKey, hasApiKey } from "./commands/setApiKey";
 import { send }          from "./commands/send";
 import { chooseProvider, getProvider } from "./commands/chooseProvider";
 import { resetSettings } from "./commands/resetSettings";
-import { CheckpointSidebarProvider } from "./views/SidebarProvider";
+import { ContextpointSidebarProvider } from "./views/SidebarProvider";
 import { loadState, initState, saveState, getAutoContext, getGitContext } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { writeClaudeMd } from "./core/claudeMd";
@@ -19,7 +19,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) return;
 
-  const provider = new CheckpointSidebarProvider(root, context.extensionUri);
+  const provider = new ContextpointSidebarProvider(root, context.extensionUri);
   provider.hasApiKey = await hasApiKey(context.secrets);
   provider.aiProvider = getProvider(context);
 
@@ -31,26 +31,26 @@ export async function activate(context: vscode.ExtensionContext) {
   };
 
   // Single reusable output view for compiled prompts and AI responses.
-  const output = vscode.window.createOutputChannel("Checkpoint");
+  const output = vscode.window.createOutputChannel("Contextpoint");
 
   context.subscriptions.push(
     output,
     vscode.window.registerWebviewViewProvider(
-      CheckpointSidebarProvider.viewType,
+      ContextpointSidebarProvider.viewType,
       provider
     ),
-    vscode.commands.registerCommand("checkpoint.startTask",     (value?: string) => startTask(root, value).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.renameTask",    (value?: string) => renameTask(root, value).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.addConstraint", (value?: string) => addConstraint(root, value).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.addNote",       (value?: string) => addNote(root, value).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.addFailed",     (value?: string) => addFailed(root, value).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.savePoint",     () => savePoint(root).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.compile",       () => compilePrompt(root, output).then(refresh)),
-    vscode.commands.registerCommand("checkpoint.setApiKey",     () => setApiKey(context.secrets).then(refreshKey)),
-    vscode.commands.registerCommand("checkpoint.send",          () => send(root, context, output, refresh)),
-    vscode.commands.registerCommand("checkpoint.askClaude",     () => send(root, context, output, refresh)),
-    vscode.commands.registerCommand("checkpoint.changeAiProvider", () => chooseProvider(context).then(refreshKey)),
-    vscode.commands.registerCommand("checkpoint.resetSettings",    () => resetSettings(context).then(refreshKey))
+    vscode.commands.registerCommand("contextpoint.startTask",     (value?: string) => startTask(root, value).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.renameTask",    (value?: string) => renameTask(root, value).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.addConstraint", (value?: string) => addConstraint(root, value).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.addNote",       (value?: string) => addNote(root, value).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.addFailed",     (value?: string) => addFailed(root, value).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.savePoint",     () => savePoint(root).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.compile",       () => compilePrompt(root, output).then(refresh)),
+    vscode.commands.registerCommand("contextpoint.setApiKey",     () => setApiKey(context.secrets).then(refreshKey)),
+    vscode.commands.registerCommand("contextpoint.send",          () => send(root, context, output, refresh)),
+    vscode.commands.registerCommand("contextpoint.askClaude",     () => send(root, context, output, refresh)),
+    vscode.commands.registerCommand("contextpoint.changeAiProvider", () => chooseProvider(context).then(refreshKey)),
+    vscode.commands.registerCommand("contextpoint.resetSettings",    () => resetSettings(context).then(refreshKey))
   );
 
   // Zero-input bootstrap: in a git repo with no saved state, auto-detect a
@@ -77,13 +77,13 @@ export async function activate(context: vscode.ExtensionContext) {
   const branchWatcher = watchBranch(root, (newBranch, oldBranch) => {
     vscode.window
       .showWarningMessage(
-        `Branch changed: ${oldBranch} → ${newBranch}. Checkpoint context may be stale.`,
-        "Save Checkpoint",
+        `Branch changed: ${oldBranch} → ${newBranch}. Contextpoint context may be stale.`,
+        "Save Snapshot",
         "Dismiss"
       )
       .then((action) => {
-        if (action === "Save Checkpoint") {
-          vscode.commands.executeCommand("checkpoint.savePoint");
+        if (action === "Save Snapshot") {
+          vscode.commands.executeCommand("contextpoint.savePoint");
         }
       });
 
@@ -95,7 +95,7 @@ export async function activate(context: vscode.ExtensionContext) {
   });
   context.subscriptions.push(branchWatcher);
 
-  vscode.window.setStatusBarMessage("$(bookmark) Checkpoint ready", 3000);
+  vscode.window.setStatusBarMessage("$(bookmark) Contextpoint ready", 3000);
 }
 
 export function deactivate() {}

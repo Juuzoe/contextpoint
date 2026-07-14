@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 
 export type AiProvider = "code" | "desktop" | "browser" | "api";
-export const PROVIDER_KEY = "checkpoint.aiProvider";
+export const PROVIDER_KEY = "contextpoint.aiProvider";
 
 export function getProvider(context: vscode.ExtensionContext): AiProvider | undefined {
   return context.globalState.get<AiProvider>(PROVIDER_KEY);
@@ -19,7 +19,7 @@ export async function chooseProvider(
   context: vscode.ExtensionContext
 ): Promise<AiProvider | undefined> {
   const top = await vscode.window.showInformationMessage(
-    "How do you want to use AI features in Checkpoint?",
+    "How do you want to use AI features in Contextpoint?",
     "Use my Claude subscription",
     "Use Anthropic API key",
     "Decide later"
@@ -45,7 +45,7 @@ export async function chooseProvider(
 
   if (top === "Use Anthropic API key") {
     await setProvider(context, "api");
-    await vscode.commands.executeCommand("checkpoint.setApiKey");
+    await vscode.commands.executeCommand("contextpoint.setApiKey");
     return "api";
   }
 
