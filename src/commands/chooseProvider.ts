@@ -14,40 +14,69 @@ export async function setProvider(
   await context.globalState.update(PROVIDER_KEY, provider);
 }
 
-// Two-step picker. Returns the chosen provider or undefined if dismissed.
+type TopChoice = vscode.QuickPickItem & { value: "subscription" | "api" };
+type SubChoice = vscode.QuickPickItem & { value: "code" | "desktop" | "browser" };
+
+// Two-step picker. Returns the chosen provider, or undefined if dismissed.
+// Uses showQuickPick (centered, prominent) rather than an information toast,
+// which is easy to miss in the bottom-right corner.
 export async function chooseProvider(
   context: vscode.ExtensionContext
 ): Promise<AiProvider | undefined> {
-  const top = await vscode.window.showInformationMessage(
-    "How do you want to use AI features in Contextpoint?",
-    "Use my Claude subscription",
-    "Use Anthropic API key",
-    "Decide later"
+  const top = await vscode.window.showQuickPick<TopChoice>(
+    [
+      {
+        label: "$(account) Use my Claude subscription",
+        description: "Opens Claude Code, Desktop, or browser — no API key",
+        value: "subscription",
+      },
+      {
+        label: "$(key) Use Anthropic API key",
+        description: "Get responses inside VS Code — requires API credits",
+        value: "api",
+      },
+    ],
+    {
+      title: "Contextpoint — How do you want to use AI?",
+      placeHolder: "Choose how Contextpoint sends your context to Claude",
+      ignoreFocusOut: true,
+    }
   );
 
-  if (!top || top === "Decide later") return undefined;
+  if (!top) return undefined; // Escape / dismissed
 
-  if (top === "Use my Claude subscription") {
-    const sub = await vscode.window.showInformationMessage(
-      "How do you want to open it?",
-      "Claude Code (this project folder)",
-      "Claude chat (desktop app)",
-      "Browser"
+  if (top.value === "subscription") {
+    const sub = await vscode.window.showQuickPick<SubChoice>(
+      [
+        {
+          label: "$(vm) Claude Code",
+          description: "Opens this project folder in Claude Code",
+          value: "code",
+        },
+        {
+          label: "$(window) Claude Desktop app",
+          description: "Opens the desktop app",
+          value: "desktop",
+        },
+        {
+          label: "$(globe) Browser",
+          description: "Opens claude.ai in your browser",
+          value: "browser",
+        },
+      ],
+      {
+        title: "Contextpoint — Where should it open?",
+        placeHolder: "Pick where your prompt gets sent",
+        ignoreFocusOut: true,
+      }
     );
     if (!sub) return undefined;
-    const provider: AiProvider =
-      sub === "Claude Code (this project folder)" ? "code"
-      : sub === "Claude chat (desktop app)" ? "desktop"
-      : "browser";
-    await setProvider(context, provider);
-    return provider;
+
+    await setProvider(context, sub.value);
+    return sub.value;
   }
 
-  if (top === "Use Anthropic API key") {
-    await setProvider(context, "api");
-    await vscode.commands.executeCommand("contextpoint.setApiKey");
-    return "api";
-  }
-
-  return undefined;
+  await setProvider(context, "api");
+  await vscode.commands.executeCommand("contextpoint.setApiKey");
+  return "api";
 }
