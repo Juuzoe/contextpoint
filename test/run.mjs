@@ -12,6 +12,7 @@ const SUITES = [
   ["MCP server end-to-end", "test-mcp.mjs"],
   ["sidebar render matrix", "test-sidebar.mjs"],
   ["send-flow routing + URL encoding", "test-flows.mjs"],
+  ["provider picker + button wiring", "test-picker.mjs"],
 ];
 
 let failed = 0;

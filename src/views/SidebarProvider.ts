@@ -53,8 +53,14 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     };
 
     webviewView.webview.onDidReceiveMessage(async (msg: { command?: string; value?: string }) => {
+      // Visible in the Extension Development Host's Debug Console. Makes a
+      // posted-vs-handled mismatch obvious instead of silently falling
+      // through to `default: return`.
+      console.log("[contextpoint] webview -> ext:", JSON.stringify(msg));
+
       switch (msg.command) {
         case "startTask":     await vscode.commands.executeCommand("contextpoint.startTask", msg.value); break;
+        case "setUpClaude":   await vscode.commands.executeCommand("contextpoint.changeAiProvider"); break;
         case "renameTask":    await vscode.commands.executeCommand("contextpoint.renameTask", msg.value); break;
         case "addConstraint": await vscode.commands.executeCommand("contextpoint.addConstraint", msg.value); break;
         case "addNote":       await vscode.commands.executeCommand("contextpoint.addNote", msg.value); break;
@@ -76,7 +82,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           vscode.window.showInformationMessage("MCP config copied to clipboard.");
           return;
         }
-        default: return;
+        default:
+          console.warn("[contextpoint] unhandled webview command:", msg.command);
+          return;
       }
       this.refresh();
     });
@@ -215,7 +223,18 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       : provider
       ? "send to claude"
       : "set up claude →";
-    const sendDisabled = askPending || noTask ? "disabled" : "";
+
+    // The button routes by what it actually says. With no provider it opens
+    // the picker; with no task it starts one. Only disable while a send is
+    // genuinely in flight — a disabled button swallows the click entirely,
+    // which reads as "the button does nothing".
+    const sendCmd = noTask ? "startTask" : provider ? "send" : "setUpClaude";
+    const sendDisabled = askPending ? "disabled" : "";
+    const sendTitle = noTask
+      ? "Name a task first — click to start one"
+      : provider
+      ? "Compile current context and route to your chosen Claude provider (Ctrl+Alt+S)"
+      : "Choose how Contextpoint should send your context to Claude";
 
     const respBlock = isApi && ask
       ? (() => {
@@ -248,7 +267,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const shortcutHint = provider && !noTask ? `<span class="kbd">Ctrl+Alt+S</span>` : "";
     const sendSection = `
       <div class="section send-section">
-        <button class="send-btn" data-cmd="send" ${sendDisabled} title="Compile current context and route to your chosen Claude provider (Ctrl+Alt+S)">${sendLabel}</button>
+        <button class="send-btn" data-cmd="${sendCmd}" ${sendDisabled} title="${esc(sendTitle)}">${sendLabel}</button>
         <div class="route">${routeLabel} ${shortcutHint}</div>
         <div class="stats">${lastLine}</div>
         <div class="ai-links">${utilityRow}</div>
