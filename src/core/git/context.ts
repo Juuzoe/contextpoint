@@ -15,6 +15,7 @@ function run(cmd: string, cwd: string): string {
       stdio: ["pipe", "pipe", "pipe"],
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: GIT_MAX_BUFFER,
+      windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
     })
       .toString()
