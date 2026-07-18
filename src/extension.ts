@@ -91,6 +91,7 @@ export async function activate(context: vscode.ExtensionContext) {
     if (current) {
       writeClaudeMd(root, current, getGitContext(root));
     }
+    provider.hydrate();
     provider.refresh();
   });
   context.subscriptions.push(branchWatcher);

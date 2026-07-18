@@ -13,6 +13,7 @@ const SUITES = [
   ["sidebar render matrix", "test-sidebar.mjs"],
   ["send-flow routing + URL encoding", "test-flows.mjs"],
   ["provider picker + button wiring", "test-picker.mjs"],
+  ["render is subprocess-free (perf)", "test-perf.mjs"],
 ];
 
 let failed = 0;

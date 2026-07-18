@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, getGitContext, getAutoContext } from "../core/index";
+import { loadState, getCachedGit, refreshGit, getAutoContext } from "../core/index";
 import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
 
@@ -35,10 +35,19 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   public hasApiKey = false;
   public aiProvider: "code" | "desktop" | "browser" | "api" | undefined = undefined;
 
+  // Cached once — only used in the no-task state, and computing it shells out
+  // to git (git log). No need to recompute it on every render.
+  private _autoSuggest: string | null = null;
+
   constructor(
     private readonly root: string,
     private readonly extensionUri: vscode.Uri
   ) {}
+
+  // Pull fresh git state off the main thread, then re-render when it lands.
+  hydrate(): void {
+    refreshGit(this.root, () => this.refresh());
+  }
 
   resolveWebviewView(
     webviewView: vscode.WebviewView,
@@ -51,6 +60,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       enableScripts: true,
       localResourceRoots: [this.extensionUri],
     };
+
+    // First paint is instant (cache/HEAD read); real git state hydrates async.
+    this.hydrate();
 
     webviewView.webview.onDidReceiveMessage(async (msg: { command?: string; value?: string }) => {
       // Visible in the Extension Development Host's Debug Console. Makes a
@@ -103,7 +115,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 
   private getHtml(webview: vscode.Webview): string {
     const state = loadState(this.root);
-    const git = getGitContext(this.root);
+    // Subprocess-free: branch from .git/HEAD, changed files from the async cache.
+    const git = getCachedGit(this.root);
     const ask = getLastAsk();
     const askPending = isAskPending();
     const lastSend = getLastSend();
@@ -130,9 +143,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           </div>
         </div>`;
     } else {
-      const auto = getAutoContext(this.root);
-      const suggest = auto.suggestedTask
-        ? `<button class="usethis" data-action="startTask" data-prefill="${esc(auto.suggestedTask)}" data-ph="start task">start: ${esc(auto.suggestedTask)}</button>`
+      // Compute the git-derived suggestion once, then reuse it.
+      if (this._autoSuggest === null) {
+        this._autoSuggest = getAutoContext(this.root).suggestedTask || "";
+      }
+      const suggested = this._autoSuggest;
+      const suggest = suggested
+        ? `<button class="usethis" data-action="startTask" data-prefill="${esc(suggested)}" data-ph="start task">start: ${esc(suggested)}</button>`
         : `<button class="goal-btn muted" data-action="startTask" data-ph="describe the task">click to name a task</button>`;
       headerSection = `
         <div class="section">
