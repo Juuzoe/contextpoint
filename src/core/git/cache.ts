@@ -2,6 +2,7 @@ import * as cp from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { GitContext } from "../state/types";
+import { CHANGED_CMD, UNTRACKED_CMD, buildChangedFiles } from "./changed";
 
 // The sidebar re-renders often, and shelling out to git on every render used
 // to spawn 4+ subprocesses synchronously on the extension-host main thread.
@@ -66,17 +67,18 @@ export function refreshGit(root: string, onDone: () => void): void {
   inflight.add(root);
 
   (async () => {
-    const [branch, commit, changed, diffStat] = await Promise.all([
+    const [branch, commit, changed, untracked, diffStat] = await Promise.all([
       execAsync("git rev-parse --abbrev-ref HEAD", root),
       execAsync("git rev-parse --short HEAD", root),
-      execAsync("git diff --name-only HEAD", root),
+      execAsync(CHANGED_CMD, root),
+      execAsync(UNTRACKED_CMD, root),
       execAsync("git diff --stat HEAD", root),
     ]);
 
     const next: GitContext = {
       branch: branch || "no git",
       commit: commit || "no commit",
-      changedFiles: changed ? changed.split("\n").filter(Boolean) : [],
+      changedFiles: buildChangedFiles(changed, untracked),
       diffStat,
     };
 
