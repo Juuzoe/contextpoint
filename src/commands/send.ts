@@ -78,8 +78,8 @@ async function runSend(
       );
     } else {
       vscode.window.setStatusBarMessage(
-        `$(rocket) Sent to Claude Code · ${result.afterLines} lines`,
-        3000
+        `$(rocket) Claude Code opened · prompt copied (${result.afterLines} lines)`,
+        4000
       );
     }
     refresh();
@@ -95,8 +95,8 @@ async function runSend(
       );
     } else {
       vscode.window.setStatusBarMessage(
-        `$(rocket) Sent to Claude app · ${result.afterLines} lines`,
-        3000
+        `$(rocket) Claude app opened · prompt copied (${result.afterLines} lines)`,
+        4000
       );
     }
     refresh();
@@ -106,8 +106,8 @@ async function runSend(
   if (provider === "browser") {
     await openInClaude(result.prompt);
     vscode.window.setStatusBarMessage(
-      `$(rocket) Opened claude.ai · ${result.afterLines} lines`,
-      3000
+      `$(rocket) claude.ai opened · prompt copied (${result.afterLines} lines)`,
+      4000
     );
     refresh();
     return;
