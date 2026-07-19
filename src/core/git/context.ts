@@ -1,10 +1,12 @@
 import { execSync } from "child_process";
 import { GitContext } from "../state/types";
+import { CHANGED_CMD, UNTRACKED_CMD, buildChangedFiles } from "./changed";
 
-// getGitContext runs on every sidebar render, so a git command that blocks
-// (credential prompt, slow network remote, pathological repo) would freeze the
-// whole extension host. Cap both wall time and output size, and never let git
-// open an interactive prompt.
+// getGitContext is called for deliberate actions (send, save snapshot, MCP
+// tools). A git command that blocks (credential prompt, slow network remote,
+// pathological repo) must not freeze the extension host, so cap wall time and
+// output size and never let git open an interactive prompt. The sidebar render
+// path does NOT use this — it uses the async cache in ./cache.
 const GIT_TIMEOUT_MS = 3000;
 const GIT_MAX_BUFFER = 8 * 1024 * 1024;
 
@@ -28,8 +30,7 @@ function run(cmd: string, cwd: string): string {
 export function getGitContext(root: string): GitContext {
   const branch = run("git rev-parse --abbrev-ref HEAD", root) || "no git";
   const commit = run("git rev-parse --short HEAD", root) || "no commit";
-  const changedRaw = run("git diff --name-only HEAD", root);
-  const changedFiles = changedRaw ? changedRaw.split("\n").filter(Boolean) : [];
+  const changedFiles = buildChangedFiles(run(CHANGED_CMD, root), run(UNTRACKED_CMD, root));
   const diffStat = run("git diff --stat HEAD", root);
   return { branch, commit, changedFiles, diffStat };
 }
