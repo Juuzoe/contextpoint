@@ -263,32 +263,39 @@ console.log("\n[5] save checkpoint + Escape cancels");
 }
 
 // ============================================================
-// FLOW 6 — SEND for each provider
+// FLOW 6 — SEND for each provider (clipboard-first delivery)
 // ============================================================
-console.log("\n[6] SEND routing + encoding + double-click + api-no-key");
+console.log("\n[6] SEND: prompt to clipboard, bare URL opened, no garbled query");
 {
   const ws = makeRealRepo();
   core.initState(ws, "task with ## heading and #hash");
+  // The prompt must reach the clipboard intact and never be crammed (encoded)
+  // into the URL — that is what arrived as %23%23 garbage in the real app.
+  const promptOk = () => obs.clipboard?.includes("## task") && obs.clipboard?.includes("## heading");
+  const urlClean = (u) => !u.includes("%23") && !u.toLowerCase().includes("heading");
 
   // code
   reset();
   await send(ws, makeCtx("code"), channel, noop);
-  const codeUrl = obs.opened[0] ?? "";
-  check(codeUrl.startsWith("claude://code/new?"), "code: claude://code/new", codeUrl.slice(0, 40));
-  check(codeUrl.includes("cwd="), "code: has cwd param");
-  check(codeUrl.includes("%23%23") && !codeUrl.includes("%2523"), "code: ## encoded once as %23%23", codeUrl.match(/q=[^&]*/)?.[0]?.slice(0, 40));
+  check(promptOk(), "code: full prompt on clipboard");
+  check((obs.opened[0] ?? "").startsWith("claude://code/new"), "code: claude://code/new", (obs.opened[0] ?? "").slice(0, 40));
+  check((obs.opened[0] ?? "").includes("cwd="), "code: keeps cwd param");
+  check(urlClean(obs.opened[0] ?? ""), "code: prompt NOT in URL (no %23 garble)");
+  check(obs.info.some((m) => /paste/i.test(m)), "code: tells the user to paste");
 
   // desktop
   reset();
   await send(ws, makeCtx("desktop"), channel, noop);
-  check((obs.opened[0] ?? "").startsWith("claude://claude.ai/new"), "desktop: claude://claude.ai/new");
-  check(!(obs.opened[0] ?? "").includes("%2523"), "desktop: no double-encode");
+  check(promptOk(), "desktop: full prompt on clipboard");
+  check((obs.opened[0] ?? "") === "claude://claude.ai/new", "desktop: bare claude://claude.ai/new");
+  check(urlClean(obs.opened[0] ?? ""), "desktop: prompt NOT in URL");
 
   // browser
   reset();
   await send(ws, makeCtx("browser"), channel, noop);
-  check((obs.opened[0] ?? "").startsWith("https://claude.ai/new"), "browser: https://claude.ai/new");
-  check(!(obs.opened[0] ?? "").includes("%2523"), "browser: no double-encode");
+  check(promptOk(), "browser: full prompt on clipboard");
+  check((obs.opened[0] ?? "") === "https://claude.ai/new", "browser: bare https://claude.ai/new");
+  check(urlClean(obs.opened[0] ?? ""), "browser: prompt NOT in URL");
 
   // double-click (two concurrent sends) → one open
   reset();

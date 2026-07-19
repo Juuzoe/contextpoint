@@ -1,43 +1,19 @@
 import * as vscode from "vscode";
 
-// claude:// truncates anything past ~14000 chars in the encoded URL.
-// Anything longer goes via clipboard + a bare new-chat link.
-const DESKTOP_URL_LIMIT = 14000;
-
-// Build via Uri.from() so the query component is not re-encoded by
-// vscode.Uri.parse() (which would double-encode % and turn "##" into
-// "%2523%2523" at the destination).
-function buildUrl(prompt: string): vscode.Uri {
-  return vscode.Uri.from({
-    scheme: "claude",
-    authority: "claude.ai",
-    path: "/new",
-    query: `q=${encodeURIComponent(prompt)}`,
-  });
-}
-
+// Clipboard-first (see openInClaude for why): copy the prompt, open a bare new
+// chat in the desktop app, tell the user to paste. Returns false if the OS
+// can't resolve the claude:// scheme (app not installed), so the caller can
+// fall back to the browser.
 export async function openInClaudeDesktop(prompt: string): Promise<boolean> {
-  const encoded = encodeURIComponent(prompt);
-
-  if (encoded.length > DESKTOP_URL_LIMIT) {
-    await vscode.env.clipboard.writeText(prompt);
-    try {
-      const opened = await vscode.env.openExternal(
-        vscode.Uri.from({ scheme: "claude", authority: "claude.ai", path: "/new" })
-      );
-      if (opened) {
-        vscode.window.showInformationMessage(
-          "Prompt copied — paste it into the new chat (it was too long for a direct link)."
-        );
-      }
-      return opened;
-    } catch {
-      return false;
-    }
-  }
-
+  await vscode.env.clipboard.writeText(prompt);
   try {
-    return await vscode.env.openExternal(buildUrl(prompt));
+    const opened = await vscode.env.openExternal(vscode.Uri.parse("claude://claude.ai/new"));
+    if (opened) {
+      vscode.window.showInformationMessage(
+        "Prompt copied to clipboard — press Ctrl/Cmd+V to paste it into the new chat."
+      );
+    }
+    return opened;
   } catch {
     return false;
   }

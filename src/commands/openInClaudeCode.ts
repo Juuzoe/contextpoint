@@ -1,47 +1,21 @@
 import * as vscode from "vscode";
 
-// claude:// truncates anything past ~14000 chars in the encoded URL.
-// Same length cap as the chat deep link.
-const DESKTOP_URL_LIMIT = 14000;
-
-function buildUrl(prompt: string, root: string): vscode.Uri {
-  return vscode.Uri.from({
-    scheme: "claude",
-    authority: "code",
-    path: "/new",
-    query: `q=${encodeURIComponent(prompt)}&cwd=${encodeURIComponent(root)}`,
-  });
-}
-
+// Clipboard-first (see openInClaude for why): copy the prompt, then open a new
+// Claude Code session rooted at the project folder. We keep only `cwd` in the
+// URL — a short, simple path that survives encoding — and never the multi-line
+// prompt, which goes via the clipboard. Returns false if the claude:// scheme
+// can't be resolved, so the caller can fall back to the browser.
 export async function openInClaudeCode(prompt: string, root: string): Promise<boolean> {
-  const encodedQ = encodeURIComponent(prompt);
-  const encodedCwd = encodeURIComponent(root);
-
-  // Length budget is roughly the same as desktop chat: ~14000 encoded chars total.
-  if (encodedQ.length + encodedCwd.length + 10 > DESKTOP_URL_LIMIT) {
-    await vscode.env.clipboard.writeText(prompt);
-    try {
-      const opened = await vscode.env.openExternal(
-        vscode.Uri.from({
-          scheme: "claude",
-          authority: "code",
-          path: "/new",
-          query: `cwd=${encodedCwd}`,
-        })
-      );
-      if (opened) {
-        vscode.window.showInformationMessage(
-          "Prompt copied — paste it into the new session (it was too long for a direct link)."
-        );
-      }
-      return opened;
-    } catch {
-      return false;
-    }
-  }
-
+  await vscode.env.clipboard.writeText(prompt);
+  const url = `claude://code/new?cwd=${encodeURIComponent(root)}`;
   try {
-    return await vscode.env.openExternal(buildUrl(prompt, root));
+    const opened = await vscode.env.openExternal(vscode.Uri.parse(url));
+    if (opened) {
+      vscode.window.showInformationMessage(
+        "Prompt copied to clipboard — press Ctrl/Cmd+V to paste it into the new session."
+      );
+    }
+    return opened;
   } catch {
     return false;
   }
