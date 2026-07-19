@@ -138,7 +138,7 @@ console.log("\n[case] no task, provider=code");
   const html = render({ state: null, provider: "code", hasKey: false });
   assert(has(html, "name a task first"), 'SEND reads "name a task first"');
   assert(has(html, "disabled"), "SEND disabled");
-  assert(has(html, "connect claude code (mcp)"), "MCP disclosure visible for code");
+  assert(has(html, "connect claude code"), "connect-claude-code button visible for code");
 }
 
 console.log("\n[case] task exists, provider=code");
@@ -158,7 +158,7 @@ console.log("\n[case] task exists, provider=code");
   assert(has(html, "Rewrote parser, broke tests"), "failed content rendered");
   assert(has(html, "notes"), "notes section rendered");
   assert(has(html, "Legacy helper in widget.ts"), "note content rendered");
-  assert(has(html, "connect claude code (mcp)"), "MCP visible");
+  assert(has(html, "connect claude code"), "connect button visible for code");
   assert(has(html, "renameTask"), "task button hooks to renameTask");
   assert(lacks(html, "add api key"), "add-api-key not shown for non-API provider");
   assert(lacks(html, "change key"), "change-key not shown for non-API provider");
@@ -171,7 +171,7 @@ console.log("\n[case] task exists, provider=api, NO key");
   assert(has(html, "add api key"), "add-api-key link visible");
   assert(has(html, "primary-link"), "add-api-key styled as primary");
   assert(has(html, "via anthropic api"), "route label for API");
-  assert(lacks(html, "connect claude code (mcp)"), "MCP hidden for api provider");
+  assert(lacks(html, "connect claude code"), "connect button hidden for api provider");
 }
 
 console.log("\n[case] task exists, provider=api, HAS key");
@@ -185,7 +185,7 @@ console.log("\n[case] task exists, provider=browser");
 {
   const html = render({ state: stateWithAll, provider: "browser", hasKey: false });
   assert(has(html, "via claude.ai"), "browser route label");
-  assert(lacks(html, "connect claude code (mcp)"), "MCP hidden for browser");
+  assert(lacks(html, "connect claude code"), "connect button hidden for browser");
   assert(lacks(html, "add api key"), "no api key affordance for browser");
 }
 
@@ -193,7 +193,7 @@ console.log("\n[case] task exists, provider=desktop");
 {
   const html = render({ state: stateWithAll, provider: "desktop", hasKey: false });
   assert(has(html, "via claude app"), "desktop route label");
-  assert(has(html, "connect claude code (mcp)"), "MCP visible for desktop");
+  assert(lacks(html, "connect claude code"), "connect button hidden for desktop (Claude Code only)");
 }
 
 console.log("\n[case] no provider yet but task exists");

@@ -16,6 +16,7 @@ const SUITES = [
   ["render is subprocess-free (perf)", "test-perf.mjs"],
   ["end-to-end user flows (real repo)", "test-e2e.mjs"],
   ["help panel + info button", "test-help.mjs"],
+  ["MCP one-click connect + cwd default", "test-mcp-connect.mjs"],
 ];
 
 let failed = 0;

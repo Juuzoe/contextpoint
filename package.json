@@ -71,6 +71,10 @@
       {
         "command": "contextpoint.showHelp",
         "title": "Contextpoint: How It Works"
+      },
+      {
+        "command": "contextpoint.connectClaudeCode",
+        "title": "Contextpoint: Connect Claude Code (MCP)"
       }
     ],
     "keybindings": [

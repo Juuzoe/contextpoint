@@ -85,16 +85,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         case "changeProvider": await vscode.commands.executeCommand("contextpoint.changeAiProvider"); break;
         case "resetSettings": await vscode.commands.executeCommand("contextpoint.resetSettings"); break;
         case "showHelp":      await vscode.commands.executeCommand("contextpoint.showHelp"); return;
-        case "copyMcpConfig": {
-          const snippet = JSON.stringify(
-            { contextpoint: { command: "npx", args: ["contextpoint"] } },
-            null,
-            2
-          );
-          await vscode.env.clipboard.writeText(snippet);
-          vscode.window.showInformationMessage("MCP config copied to clipboard.");
-          return;
-        }
+        case "connectClaudeCode": await vscode.commands.executeCommand("contextpoint.connectClaudeCode"); return;
         default:
           console.warn("[contextpoint] unhandled webview command:", msg.command);
           return;
@@ -273,12 +264,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 
     const utilityRow = (() => {
       const items: string[] = [];
-      if (provider) items.push(`<button class="link" data-cmd="changeProvider">change</button>`);
-      else items.push(`<button class="link" data-cmd="changeProvider">choose provider</button>`);
-      items.push(`<button class="link" data-cmd="compile">copy only</button>`);
+      if (provider) items.push(`<button class="link" data-cmd="changeProvider" title="Choose a different Claude target">change</button>`);
+      else items.push(`<button class="link" data-cmd="changeProvider" title="Choose a Claude target">choose provider</button>`);
+      items.push(`<button class="link" data-cmd="compile" title="Copy the prompt to the clipboard without opening Claude">copy</button>`);
       if (needsKey) items.push(`<button class="link primary-link" data-cmd="setApiKey">add api key</button>`);
-      else if (isApi) items.push(`<button class="link" data-cmd="setApiKey">change key</button>`);
-      items.push(`<button class="link" data-cmd="resetSettings">reset</button>`);
+      else if (isApi) items.push(`<button class="link" data-cmd="setApiKey" title="Replace your Anthropic API key">change key</button>`);
       return items.join(`<span class="link-sep">&middot;</span>`);
     })();
 
@@ -292,26 +282,12 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         ${respBlock}
       </div>`;
 
-    // ---- MCP setup (collapsible, only when Claude Code or app) ----
-    const showMcp = provider === "code" || provider === "desktop";
-    const mcpJson = `{
-  "contextpoint": {
-    "command": "npx",
-    "args": ["contextpoint"]
-  }
-}`;
-    const mcpSection = showMcp
+    // ---- MCP: one-click connect (only relevant when using Claude Code) ----
+    const mcpSection = provider === "code"
       ? `
-        <div class="section">
-          <details class="mcp">
-            <summary>
-              <span class="label">connect claude code (mcp)</span>
-              <button class="link" data-cmd="copyMcpConfig">copy config</button>
-            </summary>
-            <div class="mcp-help">Add to your Claude Code MCP settings:</div>
-            <pre class="mcp-code">${esc(mcpJson)}</pre>
-            <div class="mcp-help">Then Claude can read and update Contextpoint automatically.</div>
-          </details>
+        <div class="section mcp-section">
+          <button class="mcp-btn" data-cmd="connectClaudeCode" title="Write .mcp.json so Claude Code can read and update your context">connect claude code</button>
+          <div class="mcp-help">Lets Claude Code read &amp; update your context automatically. One click writes the config; approve it once in Claude Code.</div>
         </div>`
       : "";
 
@@ -664,31 +640,30 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     }
     .dismiss:hover { opacity: 1; }
 
-    /* ---- MCP ---- */
-    details.mcp summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+    /* ---- MCP connect ---- */
+    .mcp-btn {
+      width: 100%;
+      height: 26px;
+      background: transparent;
+      border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
+      border-radius: 0;
+      color: var(--vscode-editor-foreground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
       cursor: pointer;
-      list-style: none;
     }
-    details.mcp summary::-webkit-details-marker { display: none; }
-    details.mcp[open] summary { margin-bottom: 6px; }
+    .mcp-btn:hover {
+      background: var(--vscode-list-hoverBackground);
+      border-color: var(--vscode-editor-foreground);
+    }
     .mcp-help {
       font-size: 10px;
       color: var(--vscode-descriptionForeground);
       opacity: 0.75;
-      margin: 4px 0;
-    }
-    .mcp-code {
-      background: var(--vscode-textBlockQuote-background, transparent);
-      border-left: 2px solid var(--vscode-textBlockQuote-border, var(--vscode-widget-border, #444));
-      font-size: 10px;
-      font-family: var(--vscode-editor-font-family);
-      padding: 8px 10px;
-      margin: 4px 0;
-      white-space: pre;
-      overflow-x: auto;
+      margin: 6px 0 0;
+      line-height: 1.4;
     }
 
     /* ---- Files ---- */
