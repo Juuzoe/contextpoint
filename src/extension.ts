@@ -12,6 +12,7 @@ import { chooseProvider, getProvider } from "./commands/chooseProvider";
 import { resetSettings } from "./commands/resetSettings";
 import { ContextpointSidebarProvider } from "./views/SidebarProvider";
 import { showHelp } from "./views/helpPanel";
+import { connectClaudeCode } from "./commands/connectMcp";
 import { loadState, initState, saveState, getAutoContext, getGitContext } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { writeClaudeMd } from "./core/claudeMd";
@@ -52,7 +53,8 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("contextpoint.askClaude",     () => send(root, context, output, refresh)),
     vscode.commands.registerCommand("contextpoint.changeAiProvider", () => chooseProvider(context).then(refreshKey)),
     vscode.commands.registerCommand("contextpoint.resetSettings",    () => resetSettings(context).then(refreshKey)),
-    vscode.commands.registerCommand("contextpoint.showHelp",         () => showHelp())
+    vscode.commands.registerCommand("contextpoint.showHelp",         () => showHelp()),
+    vscode.commands.registerCommand("contextpoint.connectClaudeCode", () => connectClaudeCode(root, context.extensionPath))
   );
 
   // Zero-input bootstrap: in a git repo with no saved state, auto-detect a

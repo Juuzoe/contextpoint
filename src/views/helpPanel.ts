@@ -64,6 +64,20 @@ function helpHtml(webview: vscode.Webview): string {
       color: var(--vscode-descriptionForeground);
       font-style: normal;
     }
+    pre.code {
+      background: var(--vscode-textBlockQuote-background, rgba(127,127,127,0.12));
+      border-left: 3px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
+      font-family: var(--vscode-editor-font-family);
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 12px 14px;
+      margin: 10px 0;
+      overflow-x: auto;
+    }
+    .note-inline {
+      color: var(--vscode-descriptionForeground);
+      font-size: 12px;
+    }
     .foot {
       margin-top: 36px;
       padding-top: 16px;
@@ -112,10 +126,28 @@ function helpHtml(webview: vscode.Webview): string {
     <p>Every time you add something or send, Contextpoint writes a <code>CLAUDE.md</code> file to your project root. Claude Code reads it on its own at the start of each session, so your context shows up with nothing to paste.</p>
 
     <h2>Connect Claude Code directly (MCP)</h2>
-    <p>If you use Claude Code, open <b>connect claude code (mcp)</b> in the panel and copy the config into your MCP settings. After that, Claude can read and update your Contextpoint context while it works.</p>
+    <p>This lets Claude Code read and update your Contextpoint context on its own, using tools like <code>get_context</code> and <code>add_constraint</code>, without you copying prompts around.</p>
+    <p><b>One click:</b> pick <b>Claude Code</b> as your target, then press <b>connect claude code</b> in the panel. Contextpoint writes a <code>.mcp.json</code> file in your project folder that points Claude Code at the server bundled with this extension.</p>
+    <p><b>Then, in Claude Code:</b></p>
+    <ul>
+      <li>Open Claude Code in this same project folder.</li>
+      <li>When it asks whether to trust the <code>contextpoint</code> server, approve it.</li>
+      <li>If Claude Code was already open, restart it or run <code>/mcp</code> to pick up the new server.</li>
+      <li>Ask Claude to "read my Contextpoint context" to confirm it works.</li>
+    </ul>
+    <p>Prefer to set it up by hand? Add this to <code>.mcp.json</code> in your project root, then follow the same approval steps (Contextpoint fills in the real path for you when you use the button):</p>
+    <pre class="code">{
+  "mcpServers": {
+    "contextpoint": {
+      "command": "node",
+      "args": ["&lt;this-extension&gt;/dist/mcp/index.js"]
+    }
+  }
+}</pre>
+    <p class="note-inline">The path is specific to your machine, so keep <code>.mcp.json</code> out of shared commits (add it to <code>.gitignore</code>) unless your teammates install Contextpoint to the same place.</p>
 
     <h2>Start over</h2>
-    <p>The <b>reset</b> link clears your provider choice and your saved API key. Contextpoint asks again the next time you send.</p>
+    <p>Run <b>Contextpoint: Reset AI Settings</b> from the Command Palette (<span class="kbd">Ctrl+Shift+P</span>) to clear your target choice and your saved API key. Contextpoint asks again the next time you send.</p>
 
     <p class="foot">Everything stays on your machine. Contextpoint reads your repo locally and builds a prompt you see before it goes anywhere.</p>
   </div>

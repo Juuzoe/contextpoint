@@ -15,7 +15,8 @@ const SERVER_VERSION = "0.3.0";
 
 const ROOT_PROP = {
   type: "string",
-  description: "Absolute path to the project root containing .checkpoint/state.json",
+  description:
+    "Absolute path to the project root. Optional — defaults to the folder Claude Code is running in, which is normally what you want.",
 };
 
 const TOOLS = [
@@ -26,7 +27,6 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: { root: ROOT_PROP },
-      required: ["root"],
     },
   },
   {
@@ -38,7 +38,7 @@ const TOOLS = [
         root: ROOT_PROP,
         constraint: { type: "string", description: "The constraint text" },
       },
-      required: ["root", "constraint"],
+      required: ["constraint"],
     },
   },
   {
@@ -50,7 +50,7 @@ const TOOLS = [
         root: ROOT_PROP,
         attempt: { type: "string", description: "Description of what was tried and why it failed" },
       },
-      required: ["root", "attempt"],
+      required: ["attempt"],
     },
   },
   {
@@ -62,7 +62,7 @@ const TOOLS = [
         root: ROOT_PROP,
         note: { type: "string", description: "The note text" },
       },
-      required: ["root", "note"],
+      required: ["note"],
     },
   },
   {
@@ -75,7 +75,7 @@ const TOOLS = [
         root: ROOT_PROP,
         summary: { type: "string", description: "Short summary of progress at this checkpoint" },
       },
-      required: ["root", "summary"],
+      required: ["summary"],
     },
   },
   {
@@ -84,7 +84,6 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: { root: ROOT_PROP },
-      required: ["root"],
     },
   },
 ];
@@ -111,8 +110,9 @@ export function createServer(): Server {
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const { name, arguments: args = {} } = req.params;
-    const root = String((args as any).root ?? "");
-    if (!root) throw new Error("Missing required 'root' argument");
+    // Default to the working directory Claude Code launched the server in —
+    // with a project-scoped .mcp.json that is the user's project root.
+    const root = String((args as any).root ?? "").trim() || process.cwd();
 
     switch (name) {
       case "get_context": {
