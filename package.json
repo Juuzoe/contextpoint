@@ -67,6 +67,10 @@
       {
         "command": "contextpoint.resetSettings",
         "title": "Contextpoint: Reset AI Settings"
+      },
+      {
+        "command": "contextpoint.showHelp",
+        "title": "Contextpoint: How It Works"
       }
     ],
     "keybindings": [

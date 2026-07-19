@@ -84,6 +84,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         case "clearAsk":      clearLastAsk(); break;
         case "changeProvider": await vscode.commands.executeCommand("contextpoint.changeAiProvider"); break;
         case "resetSettings": await vscode.commands.executeCommand("contextpoint.resetSettings"); break;
+        case "showHelp":      await vscode.commands.executeCommand("contextpoint.showHelp"); return;
         case "copyMcpConfig": {
           const snippet = JSON.stringify(
             { contextpoint: { command: "npx", args: ["contextpoint"] } },
@@ -357,6 +358,36 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     }
     .section:last-child { border-bottom: none; }
     .send-section { padding: 10px; }
+
+    /* ---- Top bar: info button in the top-right corner ---- */
+    .topbar {
+      display: flex;
+      justify-content: flex-end;
+      padding: 4px 6px 0;
+    }
+    .info-btn {
+      width: 16px;
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: 1px solid var(--vscode-descriptionForeground);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--vscode-descriptionForeground);
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      opacity: 0.65;
+    }
+    .info-btn:hover {
+      opacity: 1;
+      color: var(--vscode-editor-foreground);
+      border-color: var(--vscode-editor-foreground);
+    }
 
     /* ---- Header ---- */
     .status { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -679,6 +710,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   </style>
 </head>
 <body>
+  <div class="topbar">
+    <button class="info-btn" data-cmd="showHelp" title="How Contextpoint works" aria-label="How Contextpoint works">i</button>
+  </div>
   ${headerSection}
   ${actionsSection}
   ${constraintsSection}
