@@ -57,8 +57,8 @@ writeFileSync(join(WS, "README.md"), "# test\n");
 execSync("git add -A", { cwd: WS, stdio: "ignore" });
 execSync('git commit -m "feat: seed"', { cwd: WS, stdio: "ignore", shell: true,
   env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
-mkdirSync(join(WS, ".checkpoint"), { recursive: true });
-writeFileSync(join(WS, ".checkpoint/state.json"), JSON.stringify({
+mkdirSync(join(WS, ".contextpoint"), { recursive: true });
+writeFileSync(join(WS, ".contextpoint/state.json"), JSON.stringify({
   version: 1, taskId: "t", taskGoal: "test with ## markdown # header", status: "active",
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   constraints: [], nonGoals: [], notes: [], failedAttempts: [], importantFiles: [], checkpoints: [],
@@ -117,13 +117,13 @@ check(observations.openedUris.length === 0, "no URL opened for API path");
 
 console.log("\n[flow] no task");
 resetObs();
-rmSync(join(WS, ".checkpoint/state.json"));
+rmSync(join(WS, ".contextpoint/state.json"));
 await send(WS, mockContext("code"), channel, refresh);
 check(observations.errorMessages[0]?.includes("No active task"), "clear error when no task");
 check(observations.openedUris.length === 0, "nothing sent without task");
 
 console.log("\n[flow] double-click fires once");
-writeFileSync(join(WS, ".checkpoint/state.json"), JSON.stringify({
+writeFileSync(join(WS, ".contextpoint/state.json"), JSON.stringify({
   version: 1, taskId: "t", taskGoal: "another task", status: "active",
   createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   constraints: ["A", "B"], nonGoals: [], notes: [], failedAttempts: [], importantFiles: [], checkpoints: [],

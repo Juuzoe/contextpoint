@@ -417,13 +417,13 @@ console.log("\n[part3] print real compiled prompt + CLAUDE.md");
 console.log("\n[10] changed files include new (untracked) files, exclude Contextpoint's own");
 {
   const ws = makeRealRepo();               // has modified auth.js + untracked notes.md
-  const s = core.initState(ws, "Task");    // writes .checkpoint/state.json
+  const s = core.initState(ws, "Task");    // writes .contextpoint/state.json
   writeClaudeMd(ws, s, core.getGitContext(ws)); // writes CLAUDE.md
   const git2 = core.getGitContext(ws);
   check(git2.changedFiles.includes("auth.js"), "tracked modification present", JSON.stringify(git2.changedFiles));
   check(git2.changedFiles.includes("notes.md"), "untracked new file present", JSON.stringify(git2.changedFiles));
   check(!git2.changedFiles.includes("CLAUDE.md"), "CLAUDE.md excluded from changed files");
-  check(!git2.changedFiles.some((f) => f.startsWith(".checkpoint")), ".checkpoint/ excluded from changed files");
+  check(!git2.changedFiles.some((f) => f.startsWith(".contextpoint")), ".contextpoint/ excluded from changed files");
   rmSync(ws, { recursive: true, force: true });
 }
 

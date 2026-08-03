@@ -76,8 +76,8 @@ console.log("\n[mcp-connect] survives a corrupt existing .mcp.json");
 console.log("\n[mcp-connect] server defaults root to cwd (get_context with no args)");
 {
   const ws = join(tmpdir(), "mcpc4-" + Date.now());
-  mkdirSync(join(ws, ".checkpoint"), { recursive: true });
-  writeFileSync(join(ws, ".checkpoint/state.json"), JSON.stringify({
+  mkdirSync(join(ws, ".contextpoint"), { recursive: true });
+  writeFileSync(join(ws, ".contextpoint/state.json"), JSON.stringify({
     version: 1, taskId: "t", taskGoal: "CwdTask", status: "active",
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     constraints: [], nonGoals: [], notes: [], failedAttempts: [], importantFiles: [], checkpoints: [],

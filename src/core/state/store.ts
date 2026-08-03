@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { CheckpointState } from "./types";
 
-const DIR = ".checkpoint";
+const DIR = ".contextpoint";
 const STATE_FILE = "state.json";
 
 export function getStatePath(root: string) {

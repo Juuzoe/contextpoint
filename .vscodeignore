@@ -1,9 +1,8 @@
-node_modules
 src
 test
 tsconfig.json
 .vscodeignore
-.checkpoint
+.contextpoint
 CLAUDE.md
 *.vsix
 .claude

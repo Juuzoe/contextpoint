@@ -47,8 +47,8 @@ function mkRepo(withState) {
   execSync('git commit -m "feat: seed commit here"', { cwd: ws, stdio: "ignore", shell: true,
     env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
   if (withState) {
-    mkdirSync(join(ws, ".checkpoint"), { recursive: true });
-    writeFileSync(join(ws, ".checkpoint/state.json"), JSON.stringify({
+    mkdirSync(join(ws, ".contextpoint"), { recursive: true });
+    writeFileSync(join(ws, ".contextpoint/state.json"), JSON.stringify({
       version: 1, taskId: "t", taskGoal: "Task", status: "active",
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       constraints: [], nonGoals: [], notes: [], failedAttempts: [], importantFiles: [], checkpoints: [],

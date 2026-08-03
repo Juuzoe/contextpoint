@@ -467,8 +467,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       border-left: 2px solid var(--vscode-editor-foreground);
     }
     .chip.full { width: 100%; margin-top: 2px; }
-    .chip.checkpoint { opacity: 0.55; justify-content: center; }
-    .chip.checkpoint:hover { opacity: 1; }
+    .chip.contextpoint { opacity: 0.55; justify-content: center; }
+    .chip.contextpoint:hover { opacity: 1; }
 
     /* ---- Inline input ---- */
     .inputrow { display: flex; align-items: center; gap: 6px; margin-top: 6px; }

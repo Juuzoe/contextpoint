@@ -26,8 +26,8 @@ execSync('git add -A', { cwd: WORKSPACE, stdio: "ignore" });
 execSync('git commit -m "fix: initial import"', { cwd: WORKSPACE, stdio: "ignore", shell: true, env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
 
 // Seed a checkpoint state
-mkdirSync(join(WORKSPACE, ".checkpoint"), { recursive: true });
-writeFileSync(join(WORKSPACE, ".checkpoint", "state.json"), JSON.stringify({
+mkdirSync(join(WORKSPACE, ".contextpoint"), { recursive: true });
+writeFileSync(join(WORKSPACE, ".contextpoint", "state.json"), JSON.stringify({
   version: 1,
   taskId: "task_test",
   taskGoal: "Build widget",
@@ -115,7 +115,7 @@ try {
   if (conText.includes("Constraint saved")) ok("add_constraint acknowledgement");
   else fail("add_constraint response: " + conText);
 
-  const stateAfterCon = JSON.parse(readFileSync(join(WORKSPACE, ".checkpoint/state.json"), "utf8"));
+  const stateAfterCon = JSON.parse(readFileSync(join(WORKSPACE, ".contextpoint/state.json"), "utf8"));
   if (stateAfterCon.constraints.includes("Don't break the widget API")) ok("state.json contains new constraint");
   else fail("state.json not updated: " + JSON.stringify(stateAfterCon.constraints));
 
@@ -153,7 +153,7 @@ try {
   if (cpText.startsWith("Snapshot saved on")) ok("save_checkpoint");
   else fail("save_checkpoint response: " + cpText);
 
-  const stateAfterCp = JSON.parse(readFileSync(join(WORKSPACE, ".checkpoint/state.json"), "utf8"));
+  const stateAfterCp = JSON.parse(readFileSync(join(WORKSPACE, ".contextpoint/state.json"), "utf8"));
   if (stateAfterCp.checkpoints.length === 1 && stateAfterCp.checkpoints[0].summary === "widget skeleton compiles") ok("checkpoint persisted");
   else fail("checkpoints array: " + JSON.stringify(stateAfterCp.checkpoints));
 

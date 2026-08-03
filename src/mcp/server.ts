@@ -11,7 +11,7 @@ import { writeClaudeMd } from "../core/claudeMd";
 import { SavedCheckpoint } from "../core/state/types";
 
 const SERVER_NAME = "contextpoint";
-const SERVER_VERSION = "0.3.0";
+const SERVER_VERSION = "1.0.0";
 
 const ROOT_PROP = {
   type: "string",

@@ -51,15 +51,15 @@ console.log("\n[bug10] saveState must write atomically (no truncated file on cra
 }
 
 // ===== BUG 11: saveState must not leave stray temp files behind =====
-console.log("\n[bug11] saveState leaves no stray files in .checkpoint/");
+console.log("\n[bug11] saveState leaves no stray files in .contextpoint/");
 {
   const ws = mkRepo();
   const s = initState(ws, "Task");
   s.constraints.push("c");
   saveState(ws, s);
-  const files = readdirSync(join(ws, ".checkpoint"));
+  const files = readdirSync(join(ws, ".contextpoint"));
   check(files.length === 1 && files[0] === "state.json",
-    "only state.json in .checkpoint/",
+    "only state.json in .contextpoint/",
     "found: " + JSON.stringify(files));
   rmSync(ws, { recursive: true, force: true });
 }
@@ -86,7 +86,7 @@ console.log("\n[bug12] save -> load round-trips every field");
 // ===== BUG 13: MCP get_state on a project with no state =====
 console.log("\n[bug13] MCP get_state on a project with no task gives a usable answer");
 {
-  const ws = mkRepo();  // git repo, but NO .checkpoint/state.json
+  const ws = mkRepo();  // git repo, but NO .contextpoint/state.json
   const child = spawn(process.execPath, [join(REPO, "dist/mcp/index.js")], { stdio: ["pipe", "pipe", "pipe"] });
   let buf = "";
   const pend = new Map();

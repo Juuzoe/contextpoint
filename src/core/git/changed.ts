@@ -17,7 +17,7 @@ export function buildChangedFiles(diffOut: string, untrackedOut: string): string
   ]
     .map((f) => f.trim())
     .filter(Boolean)
-    .filter((f) => f !== "CLAUDE.md" && !f.startsWith(".checkpoint/"));
+    .filter((f) => f !== "CLAUDE.md" && !f.startsWith(".contextpoint/"));
 
   // De-duplicate while preserving order.
   return [...new Set(merged)];
