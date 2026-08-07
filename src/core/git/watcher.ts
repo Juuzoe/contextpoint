@@ -1,19 +1,25 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import * as fs from "fs";
+import { resolveGitDir } from "./gitdir";
+
+// Watches for branch changes by polling HEAD. VS Code's FileSystemWatcher
+// does not reliably deliver events for paths inside .git/ (the recursive
+// workspace watcher treats it specially), and in worktrees/submodules the
+// real HEAD lives OUTSIDE the workspace entirely — so polling is the only
+// mechanism that works everywhere. One stat every 2s is imperceptible.
+const POLL_MS = 2000;
 
 export function watchBranch(
   root: string,
   onBranchChange: (newBranch: string, oldBranch: string) => void
 ): vscode.Disposable {
-  const headPath = path.join(root, ".git", "HEAD");
+  const gitDir = resolveGitDir(root);
+  if (!gitDir) return { dispose: () => {} };
+  const headPath = path.join(gitDir, "HEAD");
   if (!fs.existsSync(headPath)) return { dispose: () => {} };
 
   let lastBranch = readBranch(headPath);
-
-  const watcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(root, ".git/HEAD")
-  );
 
   const handle = () => {
     const newBranch = readBranch(headPath);
@@ -24,10 +30,8 @@ export function watchBranch(
     }
   };
 
-  watcher.onDidChange(handle);
-  watcher.onDidCreate(handle);
-
-  return watcher;
+  fs.watchFile(headPath, { interval: POLL_MS }, handle);
+  return { dispose: () => fs.unwatchFile(headPath, handle) };
 }
 
 function readBranch(headPath: string): string | null {

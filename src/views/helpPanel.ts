@@ -107,6 +107,7 @@ function helpHtml(webview: vscode.Webview): string {
 
     <h2>Save a snapshot</h2>
     <p>Click <b>save snapshot</b> to record where you are: branch, commit, changed files, and a one-line summary. Do it before you switch branches or step away.</p>
+    <p>Every git commit also records a snapshot automatically, using the commit message as the summary: a progress journal you never have to type. Turn it off with the <code>contextpoint.autoSnapshotOnCommit</code> setting.</p>
 
     <h2>Send to Claude</h2>
     <p>Press <b>send</b> or hit <span class="kbd">Ctrl+Alt+S</span>. Contextpoint builds a compact prompt from everything above, copies it to your clipboard, and opens Claude. Paste it with <span class="kbd">Ctrl+V</span>.</p>
@@ -126,7 +127,15 @@ function helpHtml(webview: vscode.Webview): string {
     <p>Every time you add something or send, Contextpoint writes a <code>CLAUDE.md</code> file to your project root. Claude Code reads it on its own at the start of each session, so your context shows up with nothing to paste.</p>
 
     <h2>Connect Claude Code directly (MCP)</h2>
-    <p>This lets Claude Code read and update your Contextpoint context on its own, using tools like <code>get_context</code> and <code>add_constraint</code>, without you copying prompts around.</p>
+    <p>This lets Claude Code read and update your Contextpoint context on its own, with nothing to copy around. Once connected, Claude can:</p>
+    <ul>
+      <li><code>get_context</code>: read your compiled context (answers with one line if nothing changed, so repeat calls cost almost nothing)</li>
+      <li><code>get_changes_since_checkpoint</code>: catch up after a break: commits and files since the last snapshot</li>
+      <li><code>start_task</code> / <code>complete_task</code>: begin or finish a task from inside Claude Code</li>
+      <li><code>add_constraint</code>, <code>add_note</code>, <code>add_failed_attempt</code>, <code>add_non_goal</code>, <code>add_important_file</code>: save what it learns as it works (duplicates are detected and skipped)</li>
+      <li><code>remove_item</code>: prune context that no longer applies</li>
+      <li><code>save_checkpoint</code>: snapshot progress so the next session resumes for free</li>
+    </ul>
     <p><b>One click:</b> pick <b>Claude Code</b> as your target, then press <b>connect claude code</b> in the panel. Contextpoint writes a <code>.mcp.json</code> file in your project folder that points Claude Code at the server bundled with this extension.</p>
     <p><b>Then, in Claude Code:</b></p>
     <ul>

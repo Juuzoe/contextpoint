@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, getCachedGit, refreshGit, getAutoContext } from "../core/index";
+import { loadState, getCachedGit, refreshGit, getAutoContext, loadLedger, formatTokens } from "../core/index";
 import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
 
@@ -35,9 +35,10 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   public hasApiKey = false;
   public aiProvider: "code" | "desktop" | "browser" | "api" | undefined = undefined;
 
-  // Cached once — only used in the no-task state, and computing it shells out
-  // to git (git log). No need to recompute it on every render.
-  private _autoSuggest: string | null = null;
+  // Cached with a short TTL — only used in the no-task state, and computing
+  // it shells out to git (git log). A forever-cache went stale the moment
+  // the user made their first commit.
+  private _autoSuggest: { value: string; at: number } | null = null;
 
   constructor(
     private readonly root: string,
@@ -55,6 +56,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     _token: vscode.CancellationToken
   ): void {
     this._view = webviewView;
+
+    // A hidden/closed view disposes its webview; rendering into it throws.
+    webviewView.onDidDispose(() => {
+      if (this._view === webviewView) this._view = undefined;
+    });
 
     webviewView.webview.options = {
       enableScripts: true,
@@ -102,7 +108,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 
   private render(): void {
     if (!this._view) return;
-    this._view.webview.html = this.getHtml(this._view.webview);
+    try {
+      this._view.webview.html = this.getHtml(this._view.webview);
+    } catch {
+      // Disposed between the check and the assignment — drop the reference
+      // so later refreshes stop trying.
+      this._view = undefined;
+    }
   }
 
   private getHtml(webview: vscode.Webview): string {
@@ -135,11 +147,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           </div>
         </div>`;
     } else {
-      // Compute the git-derived suggestion once, then reuse it.
-      if (this._autoSuggest === null) {
-        this._autoSuggest = getAutoContext(this.root).suggestedTask || "";
+      // Compute the git-derived suggestion at most once a minute.
+      if (!this._autoSuggest || Date.now() - this._autoSuggest.at > 60_000) {
+        this._autoSuggest = { value: getAutoContext(this.root).suggestedTask || "", at: Date.now() };
       }
-      const suggested = this._autoSuggest;
+      const suggested = this._autoSuggest.value;
       const suggest = suggested
         ? `<button class="usethis" data-action="startTask" data-prefill="${esc(suggested)}" data-ph="start task">start: ${esc(suggested)}</button>`
         : `<button class="goal-btn muted" data-action="startTask" data-ph="describe the task">click to name a task</button>`;
@@ -216,10 +228,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       ? `via ${PROVIDER_LABEL[provider]}`
       : "pick a claude provider";
     const noTask = !state;
+    const ledger = loadLedger(this.root);
     const lastLine = lastSend
-      ? `${lastSend.beforeLines.toLocaleString()} &rarr; ${lastSend.afterLines.toLocaleString()} lines &middot; ${lastSend.reductionPercent}% smaller &middot; ${esc(
+      ? `~${formatTokens(lastSend.promptTokens)} tok sent &middot; ~${formatTokens(ledger.tokensSaved)} tok saved so far &middot; ${esc(
           new Date(lastSend.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         )}`
+      : ledger.sends > 0
+      ? `${ledger.sends} sends &middot; ~${formatTokens(ledger.tokensSaved)} tok saved so far`
       : noTask
       ? "name a task, then send with one click"
       : provider
@@ -239,10 +254,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     // which reads as "the button does nothing".
     const sendCmd = noTask ? "startTask" : provider ? "send" : "setUpClaude";
     const sendDisabled = askPending ? "disabled" : "";
+    const kbd = process.platform === "darwin" ? "Cmd+Alt+S" : "Ctrl+Alt+S";
     const sendTitle = noTask
       ? "Name a task first — click to start one"
       : provider
-      ? "Compile current context and route to your chosen Claude provider (Ctrl+Alt+S)"
+      ? `Compile current context and route to your chosen Claude provider (${kbd})`
       : "Choose how Contextpoint should send your context to Claude";
 
     const respBlock = isApi && ask
@@ -272,7 +288,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       return items.join(`<span class="link-sep">&middot;</span>`);
     })();
 
-    const shortcutHint = provider && !noTask ? `<span class="kbd">Ctrl+Alt+S</span>` : "";
+    const shortcutHint = provider && !noTask ? `<span class="kbd">${kbd}</span>` : "";
     const sendSection = `
       <div class="section send-section">
         <button class="send-btn" data-cmd="${sendCmd}" ${sendDisabled} title="${esc(sendTitle)}">${sendLabel}</button>
@@ -298,7 +314,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           <div class="label">changed files (${git.changedFiles.length})</div>
           ${git.changedFiles
             .map((f) => {
-              const name = f.split(/[\\/]/).pop() ?? f;
+              // Roll-up entries like "(+3 lockfile/generated files)" aren't
+              // paths — basenaming them on "/" would mangle the label.
+              const name = f.startsWith("(") ? f : f.split(/[\\/]/).pop() ?? f;
               return `<div class="file"><span class="sq">&#9642;</span>${esc(name)}</div>`;
             })
             .join("")}
@@ -704,6 +722,15 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const saveBtn = document.getElementById('savebtn');
     let activeAction = null;
 
+    // Every refresh replaces the whole document — persist the inline input
+    // through getState/setState so a background re-render (git refresh, MCP
+    // write) can't wipe what the user is typing.
+    function saveUiState() {
+      vscode.setState(activeAction
+        ? { activeAction, value: input.value, ph: input.placeholder }
+        : null);
+    }
+
     function openInput(action, ph, prefill) {
       activeAction = action;
       input.placeholder = ph || '';
@@ -711,11 +738,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       row.style.display = 'flex';
       input.focus();
       if (prefill) input.select();
+      saveUiState();
     }
     function closeInput() {
       activeAction = null;
       input.value = '';
       row.style.display = 'none';
+      saveUiState();
     }
     function submitInput() {
       const v = input.value.trim();
@@ -724,6 +753,17 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       if (action && v) {
         vscode.postMessage({ command: action, value: v });
       }
+    }
+
+    input.addEventListener('input', saveUiState);
+
+    // Restore an in-progress input after a re-render.
+    const prev = vscode.getState();
+    if (prev && prev.activeAction && row) {
+      activeAction = prev.activeAction;
+      input.placeholder = prev.ph || '';
+      input.value = prev.value || '';
+      row.style.display = 'flex';
     }
 
     // All [data-action] elements open the input row

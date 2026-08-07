@@ -1,10 +1,9 @@
 import { CheckpointState, GitContext, CompileResult } from "../state/types";
+import { estimateTokens } from "../tokens";
 
-// An average AI coding conversation already carries a lot of context before
-// you re-explain anything. We estimate that at ~4000 lines, then add the
-// actual state a developer would paste on top for an honest baseline.
-const BASELINE_CONVERSATION_LINES = 4000;
-
+// The baseline is what re-explaining this context by hand actually costs: the
+// state content itself plus the diff context a dev pastes alongside it. No
+// invented constants — if there's little context, the honest saving is small.
 function buildBaseline(state: CheckpointState, git: GitContext): string {
   return [
     `Task: ${state.taskGoal}`,
@@ -20,77 +19,128 @@ function buildBaseline(state: CheckpointState, git: GitContext): string {
     .join("\n");
 }
 
+// Changed files are the one unbounded input (a rebase can leave hundreds).
+// Cap them with an explicit elision line so the prompt stays compact and
+// honest. Everything else is capped only when a token budget is set.
+const MAX_CHANGED_FILES = 30;
+
+export type CompileOptions = {
+  // Optional ceiling (estimated tokens). 0/undefined = no trimming beyond
+  // the changed-files cap; output format is unchanged.
+  budgetTokens?: number;
+};
+
+function capList(items: string[], cap: number): string[] {
+  if (items.length <= cap) return items;
+  return [...items.slice(0, cap), `…and ${items.length - cap} more (ask if needed)`];
+}
+
 function buildPrompt(
   state: CheckpointState,
   git: GitContext,
-  openFiles: string[]
+  openFiles: string[],
+  budgetTokens: number
 ): { prompt: string; included: string[] } {
-  const blocks: string[] = ["# contextpoint prompt"];
-  const included: string[] = [];
+  // Assemble sections in priority order; when over budget, drop from the
+  // back (lowest priority first). Task, constraints and failed attempts are
+  // never cut — they're the reason this tool exists.
+  const assemble = (caps: { notes: number; files: number; open: number }) => {
+    const blocks: string[] = ["# contextpoint prompt"];
+    const included: string[] = [];
 
-  blocks.push(`## task\n${state.taskGoal}`);
-  included.push("task");
+    blocks.push(`## task\n${state.taskGoal}`);
+    included.push("task");
 
-  const meta = [
-    git.branch ? `- branch: ${git.branch}` : null,
-    git.commit ? `- commit: ${git.commit}` : null,
-    state.checkpoints.length
-      ? `- last checkpoint: ${state.checkpoints.at(-1)!.createdAt.slice(11, 16)}`
-      : null,
-  ].filter(Boolean);
+    const lastCp = state.checkpoints.at(-1);
+    const meta = [
+      git.branch ? `- branch: ${git.branch}` : null,
+      git.commit ? `- commit: ${git.commit}` : null,
+      lastCp?.createdAt ? `- last checkpoint: ${String(lastCp.createdAt).slice(11, 16)}` : null,
+    ].filter(Boolean);
 
-  if (meta.length) {
-    blocks.push(`## verified state\n${meta.join("\n")}`);
-    included.push("verified state");
-  }
+    if (meta.length) {
+      blocks.push(`## verified state\n${meta.join("\n")}`);
+      included.push("verified state");
+    }
 
-  if (state.constraints.length) {
-    blocks.push(`## constraints\n${state.constraints.map((c) => `- ${c}`).join("\n")}`);
-    included.push("constraints");
-  }
+    if (state.constraints.length) {
+      blocks.push(`## constraints\n${state.constraints.map((c) => `- ${c}`).join("\n")}`);
+      included.push("constraints");
+    }
 
-  if (state.nonGoals.length) {
-    blocks.push(`## non-goals\n${state.nonGoals.map((n) => `- ${n}`).join("\n")}`);
-    included.push("non-goals");
-  }
+    if (state.nonGoals.length) {
+      blocks.push(`## non-goals\n${state.nonGoals.map((n) => `- ${n}`).join("\n")}`);
+      included.push("non-goals");
+    }
 
-  if (git.changedFiles.length) {
-    blocks.push(`## changed files\n${git.changedFiles.map((f) => `- ${f}`).join("\n")}`);
-    included.push("changed files");
-  }
+    const files = capList(git.changedFiles, caps.files);
+    if (files.length) {
+      blocks.push(`## changed files\n${files.map((f) => `- ${f}`).join("\n")}`);
+      included.push("changed files");
+    }
 
-  if (openFiles.length) {
-    blocks.push(`## open files\n${openFiles.map((f) => `- ${f}`).join("\n")}`);
-    included.push("open files");
-  }
+    const open = openFiles.slice(0, caps.open);
+    if (open.length) {
+      blocks.push(`## open files\n${open.map((f) => `- ${f}`).join("\n")}`);
+      included.push("open files");
+    }
 
-  if (state.failedAttempts.length) {
+    if (state.failedAttempts.length) {
+      blocks.push(
+        `## failed attempts — do not repeat\n${state.failedAttempts.map((f) => `- ${f}`).join("\n")}`
+      );
+      included.push("failed attempts");
+    }
+
+    const notes = capList(state.notes, caps.notes);
+    if (notes.length) {
+      blocks.push(`## notes\n${notes.map((n) => `- ${n}`).join("\n")}`);
+      included.push("notes");
+    }
+
     blocks.push(
-      `## failed attempts — do not repeat\n${state.failedAttempts.map((f) => `- ${f}`).join("\n")}`
+      `## instructions\nUse the context above as the source of truth.\nFocus only on the task. Do not redo completed work.\nAsk for the smallest specific file if you need more info.`
     );
-    included.push("failed attempts");
+
+    return { prompt: blocks.join("\n\n"), included };
+  };
+
+  let result = assemble({ notes: Infinity, files: MAX_CHANGED_FILES, open: 5 });
+  if (budgetTokens > 0 && estimateTokens(result.prompt) > budgetTokens) {
+    // Progressive trims, cheapest context first.
+    const steps: Array<{ notes: number; files: number; open: number }> = [
+      { notes: 10, files: 20, open: 3 },
+      { notes: 5, files: 10, open: 0 },
+      { notes: 0, files: 5, open: 0 },
+    ];
+    for (const caps of steps) {
+      result = assemble(caps);
+      if (estimateTokens(result.prompt) <= budgetTokens) break;
+    }
   }
-
-  if (state.notes.length) {
-    blocks.push(`## notes\n${state.notes.map((n) => `- ${n}`).join("\n")}`);
-    included.push("notes");
-  }
-
-  blocks.push(
-    `## instructions\nUse the context above as the source of truth.\nFocus only on the task. Do not redo completed work.\nAsk for the smallest specific file if you need more info.`
-  );
-
-  return { prompt: blocks.join("\n\n"), included };
+  return result;
 }
 
-export function compile(state: CheckpointState, git: GitContext, openFiles: string[] = []): CompileResult {
+export function compile(
+  state: CheckpointState,
+  git: GitContext,
+  openFiles: string[] = [],
+  opts: CompileOptions = {}
+): CompileResult {
   const baseline = buildBaseline(state, git);
-  const { prompt, included } = buildPrompt(state, git, openFiles);
+  const { prompt, included } = buildPrompt(state, git, openFiles, opts.budgetTokens ?? 0);
 
-  // Honest baseline: a realistic conversation length plus actual state content.
-  const beforeLines = BASELINE_CONVERSATION_LINES + baseline.split("\n").length;
+  const beforeLines = baseline.split("\n").length;
   const afterLines = prompt.split("\n").length;
-  const reductionPercent = Math.max(0, Math.round((1 - afterLines / beforeLines) * 100));
+  const reductionPercent = Math.max(0, Math.round((1 - afterLines / Math.max(beforeLines, 1)) * 100));
 
-  return { prompt, beforeLines, afterLines, reductionPercent, includedSections: included };
+  return {
+    prompt,
+    beforeLines,
+    afterLines,
+    reductionPercent,
+    includedSections: included,
+    promptTokens: estimateTokens(prompt),
+    baselineTokens: estimateTokens(baseline),
+  };
 }

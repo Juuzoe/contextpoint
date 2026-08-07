@@ -1,9 +1,21 @@
 import * as vscode from "vscode";
-import { initState, loadState, saveState, getAutoContext, getGitContext } from "../core/index";
+import { initState, loadStateEx, backupCorruptState, saveState, getAutoContext, getGitContext } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 
 export async function startTask(root: string, prefill?: string): Promise<void> {
-  const existing = loadState(root);
+  const { state: existing, corrupt } = loadStateEx(root);
+
+  // A corrupt state.json is usually recoverable by hand — never overwrite it
+  // silently. Back it up first and tell the user where it went.
+  if (corrupt) {
+    const backup = backupCorruptState(root);
+    vscode.window.showWarningMessage(
+      backup
+        ? `Contextpoint state was unreadable and has been backed up to ${backup}.`
+        : "Contextpoint state was unreadable and could not be backed up — starting fresh."
+    );
+  }
+
   if (existing?.status === "active") {
     const pick = await vscode.window.showWarningMessage(
       `Active task: "${existing.taskGoal}". Replace it?`,

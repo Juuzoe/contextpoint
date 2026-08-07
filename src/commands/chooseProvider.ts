@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { setApiKey, hasApiKey } from "./setApiKey";
 
 export type AiProvider = "code" | "desktop" | "browser" | "api";
 export const PROVIDER_KEY = "contextpoint.aiProvider";
@@ -76,7 +77,10 @@ export async function chooseProvider(
     return sub.value;
   }
 
+  // Only persist "api" once a key actually exists — persisting first and
+  // letting the user cancel the key prompt left a sticky broken provider.
+  const keyed = (await hasApiKey(context.secrets)) || (await setApiKey(context.secrets));
+  if (!keyed) return undefined;
   await setProvider(context, "api");
-  await vscode.commands.executeCommand("contextpoint.setApiKey");
   return "api";
 }

@@ -23,6 +23,8 @@ export type SavedCheckpoint = {
   commit?: string;
   changedFiles: string[];
   summary: string;
+  // true when recorded automatically from a git commit rather than typed.
+  autoDetected?: boolean;
 };
 
 export type GitContext = {
@@ -38,4 +40,8 @@ export type CompileResult = {
   afterLines: number;
   reductionPercent: number;
   includedSections: string[];
+  // Honest token accounting (estimates — see core/tokens.ts).
+  promptTokens: number;
+  // What re-explaining the same context by hand would have cost.
+  baselineTokens: number;
 };

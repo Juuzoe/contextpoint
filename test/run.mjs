@@ -17,6 +17,7 @@ const SUITES = [
   ["end-to-end user flows (real repo)", "test-e2e.mjs"],
   ["help panel + info button", "test-help.mjs"],
   ["MCP one-click connect + cwd default", "test-mcp-connect.mjs"],
+  ["v1.1: tokens, dedupe, managed CLAUDE.md, MCP v2", "test-v2.mjs"],
 ];
 
 let failed = 0;

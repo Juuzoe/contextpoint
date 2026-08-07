@@ -1,8 +1,7 @@
 import * as cp from "child_process";
-import * as fs from "fs";
-import * as path from "path";
 import { GitContext } from "../state/types";
-import { CHANGED_CMD, UNTRACKED_CMD, buildChangedFiles } from "./changed";
+import { CHANGED_CMD, UNTRACKED_CMD, DIFFSTAT_CMD, STAGED_CMD, buildChangedFiles } from "./changed";
+import { readBranchFromHead } from "./gitdir";
 
 // The sidebar re-renders often, and shelling out to git on every render used
 // to spawn 4+ subprocesses synchronously on the extension-host main thread.
@@ -11,7 +10,8 @@ import { CHANGED_CMD, UNTRACKED_CMD, buildChangedFiles } from "./changed";
 // startup into minutes.
 //
 // This cache keeps render subprocess-free:
-//   - the branch comes from a direct read of .git/HEAD (no git process),
+//   - the branch comes from a direct read of HEAD (worktree-aware, no git
+//     process),
 //   - changed files come from an in-memory cache refreshed asynchronously,
 //   - the async refresh runs all git commands in parallel and never blocks
 //     the event loop.
@@ -21,17 +21,13 @@ const GIT_MAX_BUFFER = 8 * 1024 * 1024;
 
 const cache = new Map<string, GitContext>();
 const inflight = new Set<string>();
+// A refresh requested while one is already running must not be dropped — it
+// may have been triggered by newer git state (e.g. mid-checkout). Remember it
+// and run once more when the current pass lands.
+const rerun = new Map<string, () => void>();
 
 export function readBranchFast(root: string): string {
-  try {
-    const head = fs.readFileSync(path.join(root, ".git", "HEAD"), "utf8").trim();
-    if (head.startsWith("ref: refs/heads/")) {
-      return head.slice("ref: refs/heads/".length);
-    }
-    return head.slice(0, 7) || "no git";
-  } catch {
-    return "no git";
-  }
+  return readBranchFromHead(root) ?? "no git";
 }
 
 // Synchronous, subprocess-free. Safe to call on every render.
@@ -60,26 +56,32 @@ function execAsync(cmd: string, cwd: string): Promise<string> {
 }
 
 // Refreshes the cache off the main thread, running git commands in parallel.
-// Calls onDone once when fresh data has landed (so the caller can re-render).
-// De-duplicated per root: a refresh already in flight is not restarted.
+// Calls onDone once fresh data has landed AND differs from what was cached.
+// Concurrent requests coalesce: at most one extra pass runs after the current
+// one, so the cache always converges to the latest git state.
 export function refreshGit(root: string, onDone: () => void): void {
-  if (inflight.has(root)) return;
+  if (inflight.has(root)) {
+    rerun.set(root, onDone);
+    return;
+  }
   inflight.add(root);
 
   (async () => {
-    const [branch, commit, changed, untracked, diffStat] = await Promise.all([
+    const [branch, commit, changed, staged, untracked, diffStat] = await Promise.all([
       execAsync("git rev-parse --abbrev-ref HEAD", root),
       execAsync("git rev-parse --short HEAD", root),
       execAsync(CHANGED_CMD, root),
+      execAsync(STAGED_CMD, root),
       execAsync(UNTRACKED_CMD, root),
-      execAsync("git diff --stat HEAD", root),
+      execAsync(DIFFSTAT_CMD, root),
     ]);
 
+    const unborn = !commit;
     const next: GitContext = {
-      branch: branch || "no git",
+      branch: branch || readBranchFast(root),
       commit: commit || "no commit",
-      changedFiles: buildChangedFiles(changed, untracked),
-      diffStat,
+      changedFiles: buildChangedFiles(unborn ? staged : changed, untracked),
+      diffStat: unborn ? "" : diffStat,
     };
 
     const prev = cache.get(root);
@@ -88,7 +90,14 @@ export function refreshGit(root: string, onDone: () => void): void {
 
     // Only re-render if something the UI shows actually changed.
     if (!prev || JSON.stringify(prev) !== JSON.stringify(next)) onDone();
+
+    const queued = rerun.get(root);
+    if (queued) {
+      rerun.delete(root);
+      refreshGit(root, queued);
+    }
   })().catch(() => {
     inflight.delete(root);
+    rerun.delete(root);
   });
 }

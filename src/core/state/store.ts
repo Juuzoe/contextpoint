@@ -1,70 +1,146 @@
 import fs from "fs";
 import path from "path";
-import { CheckpointState } from "./types";
+import { CheckpointState, SavedCheckpoint } from "./types";
 
 const DIR = ".contextpoint";
 const STATE_FILE = "state.json";
+
+// state.json and CLAUDE.md grow forever without a cap; the last 25 snapshots
+// are more history than any resume needs.
+const MAX_CHECKPOINTS = 25;
 
 export function getStatePath(root: string) {
   return path.join(root, DIR, STATE_FILE);
 }
 
-function arr<T>(v: unknown): T[] {
-  return Array.isArray(v) ? (v as T[]) : [];
+// Collections must contain the right element types — a hand-edited or
+// AI-written state.json with `"notes": [42]` must not crash the sidebar's
+// esc()/render path (bug: one non-string entry took the whole webview down).
+function strArr(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
+function checkpointArr(v: unknown): SavedCheckpoint[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
+    .map((c) => ({
+      id: typeof c.id === "string" ? c.id : `cp_${Date.now()}`,
+      createdAt: typeof c.createdAt === "string" ? c.createdAt : new Date().toISOString(),
+      branch: typeof c.branch === "string" ? c.branch : undefined,
+      commit: typeof c.commit === "string" ? c.commit : undefined,
+      changedFiles: strArr(c.changedFiles),
+      summary: typeof c.summary === "string" ? c.summary : "checkpoint",
+      autoDetected: c.autoDetected === true ? true : undefined,
+    }));
+}
+
+export type LoadResult = {
+  state: CheckpointState | null;
+  // true when a file EXISTS but could not be parsed — callers must never
+  // silently overwrite it (it is usually trivially recoverable by hand).
+  corrupt: boolean;
+};
+
 // A corrupt or hand-edited state.json must never take the extension down.
-// Bad JSON reads as "no state" (the UI then offers to start a task), and any
-// missing collection is normalised to [] so callers can always .push().
-export function loadState(root: string): CheckpointState | null {
+// Bad JSON reads as "no state" for display purposes, but loadStateEx lets
+// bootstrap paths distinguish "missing" from "damaged" so they can back the
+// damaged file up instead of wiping it.
+export function loadStateEx(root: string): LoadResult {
   const p = getStatePath(root);
-  if (!fs.existsSync(p)) return null;
+  if (!fs.existsSync(p)) return { state: null, corrupt: false };
 
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(p, "utf8"));
+    // strip a UTF-8 BOM (PowerShell Out-File, old Notepad) before parsing.
+    raw = JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, ""));
   } catch {
-    return null;
+    return { state: null, corrupt: true };
   }
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object") return { state: null, corrupt: true };
 
   const s = raw as Partial<CheckpointState>;
   return {
-    version: s.version ?? 1,
-    taskId: s.taskId ?? `task_${Date.now()}`,
-    taskGoal: s.taskGoal ?? "",
-    status: s.status ?? "active",
-    createdAt: s.createdAt ?? new Date().toISOString(),
-    updatedAt: s.updatedAt ?? new Date().toISOString(),
-    branch: s.branch,
-    lastCommit: s.lastCommit,
-    autoDetected: s.autoDetected,
-    constraints: arr(s.constraints),
-    nonGoals: arr(s.nonGoals),
-    notes: arr(s.notes),
-    failedAttempts: arr(s.failedAttempts),
-    importantFiles: arr(s.importantFiles),
-    checkpoints: arr(s.checkpoints),
+    corrupt: false,
+    state: {
+      version: s.version ?? 1,
+      taskId: typeof s.taskId === "string" ? s.taskId : `task_${Date.now()}`,
+      taskGoal: typeof s.taskGoal === "string" ? s.taskGoal : "",
+      status: s.status === "paused" || s.status === "done" ? s.status : "active",
+      createdAt: typeof s.createdAt === "string" ? s.createdAt : new Date().toISOString(),
+      updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : new Date().toISOString(),
+      branch: typeof s.branch === "string" ? s.branch : undefined,
+      lastCommit: typeof s.lastCommit === "string" ? s.lastCommit : undefined,
+      autoDetected: s.autoDetected === true ? true : undefined,
+      constraints: strArr(s.constraints),
+      nonGoals: strArr(s.nonGoals),
+      notes: strArr(s.notes),
+      failedAttempts: strArr(s.failedAttempts),
+      importantFiles: strArr(s.importantFiles),
+      checkpoints: checkpointArr(s.checkpoints),
+    },
   };
 }
 
-// Write to a sibling temp file and rename over the target. rename(2) is atomic
-// on the same filesystem, so a crash mid-write can never leave a half-written
-// state.json — the user's task, constraints and failed attempts survive.
+export function loadState(root: string): CheckpointState | null {
+  return loadStateEx(root).state;
+}
+
+// If state.json exists but is unreadable, move it aside (cheap, atomic) so
+// nothing ever auto-inits over a recoverable file. Returns the backup path.
+export function backupCorruptState(root: string): string | null {
+  const p = getStatePath(root);
+  try {
+    const backup = `${p}.corrupt-${Date.now()}`;
+    fs.renameSync(p, backup);
+    return backup;
+  } catch {
+    return null;
+  }
+}
+
+// Write to a sibling temp file, fsync, and rename over the target. rename(2)
+// is atomic on the same filesystem and the fsync means a power loss right
+// after the rename can't leave an empty file behind.
 export function saveState(root: string, state: CheckpointState): void {
   const dir = path.join(root, DIR);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   state.updatedAt = new Date().toISOString();
+  if (state.checkpoints.length > MAX_CHECKPOINTS) {
+    state.checkpoints = state.checkpoints.slice(-MAX_CHECKPOINTS);
+  }
 
   const target = getStatePath(root);
   const tmp = `${target}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+    const fd = fs.openSync(tmp, "w");
+    try {
+      fs.writeSync(fd, JSON.stringify(state, null, 2));
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(tmp, target);
   } catch (e) {
     try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch { /* best effort */ }
     throw e;
   }
+}
+
+// The safe way to mutate state: loads FRESH state and saves within the same
+// tick, so a mutation never writes back a snapshot taken before an `await`
+// (the extension's input boxes can sit open for minutes while the MCP server
+// writes — a stale snapshot would silently erase everything Claude saved).
+// Returns the saved state, or null if there is no state to mutate.
+export function mutateState(
+  root: string,
+  fn: (state: CheckpointState) => void
+): CheckpointState | null {
+  const fresh = loadState(root);
+  if (!fresh) return null;
+  fn(fresh);
+  saveState(root, fresh);
+  return fresh;
 }
 
 export function initState(root: string, taskGoal: string): CheckpointState {

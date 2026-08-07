@@ -43,6 +43,11 @@ export async function callClaude(
     messages: [{ role: "user", content: prompt }],
   };
 
+  // A stalled proxy or dead connection must not wedge the Send button for
+  // minutes — undici's defaults allow exactly that. Hard cap the request.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+
   let res: Response;
   try {
     res = await fetch(ENDPOINT, {
@@ -53,9 +58,17 @@ export async function callClaude(
         "anthropic-version": API_VERSION,
       },
       body: JSON.stringify(body),
+      signal: controller.signal,
     });
   } catch (e: any) {
-    return { ok: false, kind: "network", message: `Network error: ${e?.message ?? String(e)}` };
+    const aborted = e?.name === "AbortError";
+    return {
+      ok: false,
+      kind: "network",
+      message: aborted ? "Request timed out after 60s." : `Network error: ${e?.message ?? String(e)}`,
+    };
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!res.ok) {

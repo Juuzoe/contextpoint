@@ -38,22 +38,35 @@ Restart Claude Code and it can call:
 
 | Tool | What Claude can do |
 | --- | --- |
-| `get_context` | Read your compiled context |
-| `add_constraint` | Record a rule it must not break |
-| `add_failed_attempt` | Record a dead end so it isn't retried |
-| `add_note` | Save reference info |
+| `get_context` | Read the compiled context. **Change-aware:** if nothing changed since the last call it answers with one line instead of re-sending the full prompt (`force:true` overrides; `max_tokens` trims to a budget) |
+| `get_changes_since_checkpoint` | Catch up after a break: commits and files changed since the last checkpoint, plus a branch-mismatch warning — cheaper than re-reading files |
+| `start_task` / `complete_task` | Begin or finish a task entirely from Claude Code |
+| `add_constraint` / `add_note` / `add_failed_attempt` / `add_non_goal` | Write context back mid-session — near-duplicates are detected and skipped automatically |
+| `add_important_file` | Mark a file as central to the task |
+| `remove_item` | Prune stale context so it stops costing tokens in every prompt |
 | `save_checkpoint` | Snapshot progress with branch and commit |
+| `set_task_status` | active / paused / done |
 | `get_state` | Read the raw state |
 
-> Contextpoint is not published on npm, so an `npx contextpoint` MCP entry will not work. Use the one-click command above, which wires an absolute path to the bundled server.
+> Contextpoint is not published on npm, so an `npx contextpoint` MCP entry will not work. The one-click command wires a **version-stable launcher** (in VS Code's global storage) into `.mcp.json`, so the connection survives extension updates. If the server was launched from a subdirectory, it walks up to find your project state automatically.
 
-## Auto-generated CLAUDE.md
+## Token accounting — honest, not invented
 
-On every compile and every snapshot, Contextpoint writes a `CLAUDE.md` to your project root. Claude Code reads it automatically at session start, so your task, constraints, failed attempts, and last snapshot are already loaded before you type.
+Every compile shows an estimated token count, and the sidebar keeps a per-project ledger: tokens sent, and tokens you did not have to re-type because the context was already saved. When you use the API path, real usage numbers calibrate the estimator. Lockfiles and generated files (`package-lock.json`, `dist/`, …) are collapsed out of the changed-files list — pure noise that would otherwise invite the model to read a 20k-token lockfile.
+
+Optional: set `contextpoint.maxPromptTokens` to enforce a hard ceiling — low-priority sections are trimmed with an explicit elision line, and the task/constraints/failed-attempts core is never cut.
+
+## Auto-generated CLAUDE.md — safely
+
+On every compile, snapshot, and context change, Contextpoint maintains a **managed block** (between `<!-- contextpoint:begin -->` markers) in your project's `CLAUDE.md`. A hand-written `CLAUDE.md` is never overwritten — the block is appended and updated in place. Lists are capped so the file (loaded into every Claude Code session) stays small, and writes are atomic so Claude never reads a half-written file.
+
+## Zero-typing progress journal
+
+Every git commit automatically records a snapshot using the commit message as the summary (disable via `contextpoint.autoSnapshotOnCommit`). Combined with `get_changes_since_checkpoint`, the next session resumes with a real progress trail — no typing, no re-discovery.
 
 ## Branch-change detection
 
-Switch branches and Contextpoint notices, warns you that your context may be stale, and offers to save a snapshot before you lose the thread.
+Switch branches and Contextpoint notices, warns you that your context may be stale, and offers to save a snapshot before you lose the thread. Works in normal clones **and git worktrees/submodules**.
 
 ## Privacy
 
@@ -64,7 +77,7 @@ Everything is local. Contextpoint reads your repo on your machine and compiles a
 Search **Contextpoint** in the VS Code Marketplace, or install the `.vsix` directly:
 
 ```bash
-code --install-extension contextpoint-1.0.0.vsix
+code --install-extension contextpoint-1.1.0.vsix
 ```
 
 ## Commands
