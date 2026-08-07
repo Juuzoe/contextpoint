@@ -53,6 +53,6 @@ export async function compilePrompt(root: string, channel: vscode.OutputChannel)
   };
 
   vscode.window.showInformationMessage(
-    `Prompt compiled — ~${formatTokens(result.promptTokens)} tokens, ${result.afterLines} lines. Copied to clipboard.`
+    `Prompt compiled: ~${formatTokens(result.promptTokens)} tokens, ${result.afterLines} lines. It's on your clipboard.`
   );
 }

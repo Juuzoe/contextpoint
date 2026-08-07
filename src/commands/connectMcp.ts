@@ -60,7 +60,7 @@ export function writeMcpConfig(root: string, launcher: string): string | null {
         const backup = `${mcpFile}.bak-${Date.now()}`;
         fs.copyFileSync(mcpFile, backup);
         vscode.window.showWarningMessage(
-          `Your .mcp.json was not valid JSON — backed it up to ${path.basename(backup)} before rewriting.`
+          `Your .mcp.json wasn't valid JSON. Contextpoint saved a copy as ${path.basename(backup)} before writing a fresh one.`
         );
       } catch {
         return null; // can't back up → refuse to destroy their config
@@ -130,12 +130,12 @@ export async function connectClaudeCode(root: string, extensionPath: string, glo
 
   if (!nodeAvailable()) {
     vscode.window.showWarningMessage(
-      "Node.js wasn't found on your PATH. The Contextpoint MCP server needs `node` to run — install Node 18+ or the Claude Code connection won't start."
+      "Contextpoint couldn't find node on your PATH. The MCP server needs Node 18 or newer, so the Claude Code connection won't start until you install it."
     );
   }
 
   const pick = await vscode.window.showInformationMessage(
-    "Claude Code connected — wrote .mcp.json. Open Claude Code in this folder, then approve the “contextpoint” server when it asks. Restart Claude Code (or run /mcp) if it's already open.",
+    "Contextpoint wrote .mcp.json for this project. Open Claude Code in this folder and approve the contextpoint server when it asks. Already running? Restart it or run /mcp.",
     "How it works"
   );
   if (pick === "How it works") {

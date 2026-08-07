@@ -10,7 +10,7 @@ export async function addFailed(root: string, value?: string): Promise<void> {
   }
 
   const text = value ?? await vscode.window.showInputBox({
-    prompt: "What failed? (AI will be told not to repeat this)",
+    prompt: "What failed? Contextpoint tells Claude not to retry it.",
     placeHolder: "e.g. Replacing login route broke session cookies",
   });
   if (!text) return;

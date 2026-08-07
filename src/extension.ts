@@ -94,8 +94,8 @@ export async function activate(context: vscode.ExtensionContext) {
       const backup = backupCorruptState(root);
       vscode.window.showWarningMessage(
         backup
-          ? `Contextpoint state was unreadable and has been backed up to ${backup}. Starting fresh.`
-          : "Contextpoint state is unreadable and couldn't be backed up — leaving it untouched."
+          ? `Contextpoint couldn't read your saved state, so it moved the file to ${backup} and started fresh.`
+          : "Contextpoint couldn't read your saved state or back it up, so it left the file alone."
       );
     }
     if (!corrupt || backupWorked(root)) {
@@ -120,7 +120,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const branchWatcher = watchBranch(root, (newBranch, oldBranch) => {
     vscode.window
       .showWarningMessage(
-        `Branch changed: ${oldBranch} → ${newBranch}. Contextpoint context may be stale.`,
+        `You switched from ${oldBranch} to ${newBranch}. Your saved context still describes ${oldBranch}.`,
         "Save Snapshot",
         "Dismiss"
       )

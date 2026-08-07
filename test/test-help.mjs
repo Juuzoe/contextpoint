@@ -79,7 +79,7 @@ console.log("\n[help] showHelp opens one panel with real content");
   showHelp();
   check(created.length === 1, "a webview panel is created");
   const panel = created[0];
-  check(panel.title === "Contextpoint — How it works", "panel titled", panel.title);
+  check(panel.title === "Contextpoint: How It Works", "panel titled", panel.title);
   const h = panel.webview.html;
   check(h.includes("Send to Claude"), "explains Send");
   check(h.includes("Ctrl+Alt+S"), "documents the shortcut");
@@ -87,7 +87,7 @@ console.log("\n[help] showHelp opens one panel with real content");
   check(h.includes("CLAUDE.md"), "explains CLAUDE.md");
   check(h.includes("MCP"), "explains MCP");
   check(!h.includes("Checkpoint"), "no stale 'Checkpoint' name in help", "help still says Checkpoint");
-  check(!/—/.test(h.replace(/Contextpoint — How it works/, "")), "no em dashes in body copy");
+  check(!/—/.test(h), "no em dashes anywhere in the help page");
 }
 
 console.log("\n[help] second click reveals the same panel (no duplicate)");

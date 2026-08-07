@@ -112,7 +112,7 @@ check(urlHasNoPrompt(observations.openedUris[0]), "browser: no prompt in URL");
 console.log("\n[flow] provider=api, no key");
 resetObs();
 await send(WS, mockContext("api", undefined), channel, refresh);
-check(observations.warningMessages[0]?.includes("No Anthropic API key"), "warns about missing key");
+check(observations.warningMessages[0]?.includes("Anthropic API key"), "warns about missing key");
 check(observations.openedUris.length === 0, "no URL opened for API path");
 
 console.log("\n[flow] no task");

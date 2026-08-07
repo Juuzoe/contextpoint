@@ -1,7 +1,7 @@
 {
   "name": "contextpoint",
   "displayName": "Contextpoint",
-  "description": "Preserve AI coding context. Auto-compile compact prompts for Claude, Codex, and Cursor.",
+  "description": "Project memory for AI coding. One click sends Claude a compact prompt with your task, constraints, and dead ends. Claude Code can read and update it over MCP.",
   "version": "1.1.0",
   "publisher": "valten-studio",
   "license": "MIT",
@@ -130,12 +130,12 @@
         "contextpoint.maxPromptTokens": {
           "type": "number",
           "default": 0,
-          "markdownDescription": "Optional token ceiling for compiled prompts (estimated). When exceeded, low-priority sections (notes, changed files, open files) are trimmed with an explicit elision line. `0` disables trimming."
+          "markdownDescription": "Cap compiled prompts at this many estimated tokens. Contextpoint trims notes, changed files, and open files first, and marks what it cut. Your task, constraints, and failed attempts survive the cut. `0` means no cap."
         },
         "contextpoint.autoSnapshotOnCommit": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Record a snapshot automatically on every git commit, using the commit message as the summary. Builds a zero-typing progress journal for session resumes."
+          "markdownDescription": "Record a snapshot on every git commit, using the commit message as the summary. You get a progress journal without typing a word."
         }
       }
     }

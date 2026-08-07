@@ -21,6 +21,6 @@ export async function resetSettings(context: vscode.ExtensionContext): Promise<v
   clearLastSend();
 
   vscode.window.showInformationMessage(
-    "Contextpoint AI settings reset. You'll be asked again next time."
+    "Contextpoint cleared your provider choice and API key. It asks again on your next send."
   );
 }

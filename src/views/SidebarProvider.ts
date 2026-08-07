@@ -172,7 +172,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       <div class="section">
         <div class="actions">
           <button class="chip" data-action="addConstraint" data-ph="constraint: don't ..." title="A rule Claude must not violate">+ constraint</button>
-          <button class="chip" data-action="addFailed"     data-ph="what already failed?" title="Something already tried that didn't work — Claude won't repeat it">+ failed</button>
+          <button class="chip" data-action="addFailed"     data-ph="what already failed?" title="A dead end you already hit. Claude won't suggest it again.">+ failed</button>
           <button class="chip" data-action="addNote"       data-ph="note"                 title="Reference info about the codebase or task">+ note</button>
         </div>
         <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save snapshot</button>
@@ -256,9 +256,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const sendDisabled = askPending ? "disabled" : "";
     const kbd = process.platform === "darwin" ? "Cmd+Alt+S" : "Ctrl+Alt+S";
     const sendTitle = noTask
-      ? "Name a task first — click to start one"
+      ? "No task yet. Click to name one."
       : provider
-      ? `Compile current context and route to your chosen Claude provider (${kbd})`
+      ? `Compile your context and send it to Claude (${kbd})`
       : "Choose how Contextpoint should send your context to Claude";
 
     const respBlock = isApi && ask

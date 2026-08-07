@@ -5,10 +5,10 @@ export const API_KEY_SECRET = "contextpoint.anthropicApiKey";
 export async function setApiKey(secrets: vscode.SecretStorage): Promise<boolean> {
   const existing = await secrets.get(API_KEY_SECRET);
   const value = await vscode.window.showInputBox({
-    title: "Contextpoint — Anthropic API Key",
+    title: "Contextpoint: Anthropic API key",
     prompt: existing
-      ? "Replace your stored Anthropic API key (leave empty to clear)"
-      : "Paste your Anthropic API key. Stored securely via VS Code SecretStorage.",
+      ? "Replace your stored Anthropic API key, or leave empty to clear it"
+      : "Paste your Anthropic API key. VS Code keeps it in its secret storage.",
     placeHolder: "sk-ant-...",
     password: true,
     ignoreFocusOut: true,

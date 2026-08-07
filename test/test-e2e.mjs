@@ -305,7 +305,7 @@ console.log("\n[6] SEND: prompt to clipboard, bare URL opened, no garbled query"
   // api, no key → warn, no crash, no open
   reset();
   await send(ws, makeCtx("api", undefined), channel, noop);
-  check(obs.warn.some((m) => /No Anthropic API key/i.test(m)), "api-no-key warns");
+  check(obs.warn.some((m) => /Anthropic API key/i.test(m)), "api-no-key warns");
   check(obs.opened.length === 0, "api-no-key opens nothing");
   rmSync(ws, { recursive: true, force: true });
 }

@@ -81,7 +81,7 @@ async function runSend(
     if (!ok) {
       await openInClaude(result.prompt);
       vscode.window.showInformationMessage(
-        "Couldn't open Claude Code — opened in browser instead."
+        "Claude Code didn't open, so Contextpoint opened claude.ai in your browser instead."
       );
     } else {
       vscode.window.setStatusBarMessage(
@@ -98,7 +98,7 @@ async function runSend(
     if (!ok) {
       await openInClaude(result.prompt);
       vscode.window.showInformationMessage(
-        "Couldn't open Claude app — opened in browser instead."
+        "The Claude app didn't open, so Contextpoint opened claude.ai in your browser instead."
       );
     } else {
       vscode.window.setStatusBarMessage(

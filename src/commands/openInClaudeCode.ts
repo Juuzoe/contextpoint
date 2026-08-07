@@ -15,7 +15,7 @@ export async function openInClaudeCode(prompt: string, root: string): Promise<bo
     const opened = await vscode.env.openExternal(vscode.Uri.parse(url));
     if (opened) {
       vscode.window.showInformationMessage(
-        "Prompt copied to clipboard — press Ctrl/Cmd+V to paste it into the new session."
+        "Prompt copied. Press Ctrl+V (Cmd+V on a Mac) to paste it into the new session."
       );
     }
     return opened;

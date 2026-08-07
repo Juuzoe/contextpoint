@@ -33,6 +33,6 @@ export async function savePoint(root: string): Promise<void> {
   if (!updated) return;
   writeClaudeMd(root, updated, git);
   vscode.window.showInformationMessage(
-    `Snapshot saved — ${git.branch} @ ${git.commit ?? "unknown"}`
+    `Snapshot saved on ${git.branch} @ ${git.commit ?? "unknown"}`
   );
 }

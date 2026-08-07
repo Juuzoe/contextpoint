@@ -32,7 +32,7 @@ export async function askClaudeApi(
   const apiKey = await getApiKey(context.secrets);
   if (!apiKey) {
     const pick = await vscode.window.showWarningMessage(
-      "No Anthropic API key set.",
+      "You haven't saved an Anthropic API key yet.",
       "Set API Key"
     );
     if (pick === "Set API Key") {

@@ -11,8 +11,8 @@ export async function startTask(root: string, prefill?: string): Promise<void> {
     const backup = backupCorruptState(root);
     vscode.window.showWarningMessage(
       backup
-        ? `Contextpoint state was unreadable and has been backed up to ${backup}.`
-        : "Contextpoint state was unreadable and could not be backed up — starting fresh."
+        ? `Contextpoint couldn't read your saved state, so it moved the file to ${backup} and started fresh.`
+        : "Contextpoint couldn't read your saved state or back it up, so it's starting fresh."
     );
   }
 

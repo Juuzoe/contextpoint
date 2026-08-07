@@ -27,7 +27,7 @@ const TOOLS = [
   {
     name: "get_context",
     description:
-      "Get the current Contextpoint context for this project — task, constraints, failed attempts, notes, changed files, and git state. Returns the compiled prompt. If nothing changed since your last call, returns a one-line confirmation instead of re-sending the full prompt (pass force:true to override).",
+      "Get the current Contextpoint context for this project: task, constraints, failed attempts, notes, changed files, and git state. Returns the compiled prompt. If nothing changed since your last call, returns a one-line confirmation instead of re-sending the full prompt (pass force:true to override).",
     inputSchema: {
       type: "object",
       properties: {
@@ -40,7 +40,7 @@ const TOOLS = [
   {
     name: "get_changes_since_checkpoint",
     description:
-      "What happened since the last saved checkpoint: commits, changed files, and a branch-mismatch warning. The cheapest way to catch up after a break — call this before re-reading files or running git yourself.",
+      "What happened since the last saved checkpoint: commits, changed files, and a branch-mismatch warning. Call this to catch up after a break before re-reading files or running git yourself.",
     inputSchema: {
       type: "object",
       properties: {
@@ -77,7 +77,7 @@ const TOOLS = [
   },
   {
     name: "add_constraint",
-    description: "Save a constraint to Contextpoint — something Claude must not change or break.",
+    description: "Save a constraint to Contextpoint: a rule the assistant must not change or break.",
     inputSchema: {
       type: "object",
       properties: {
@@ -113,7 +113,7 @@ const TOOLS = [
   },
   {
     name: "add_non_goal",
-    description: "Record something explicitly OUT of scope for this task.",
+    description: "Record something that is out of scope for this task.",
     inputSchema: {
       type: "object",
       properties: {
