@@ -13,7 +13,7 @@ import { resetSettings } from "./commands/resetSettings";
 import { ContextpointSidebarProvider } from "./views/SidebarProvider";
 import { showHelp } from "./views/helpPanel";
 import { connectClaudeCode } from "./commands/connectMcp";
-import { loadState, initState, saveState, getAutoContext, getGitContext } from "./core/index";
+import { loadState, initState, saveState, getAutoContextAsync, getGitContext } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { writeClaudeMd } from "./core/claudeMd";
 
@@ -59,16 +59,18 @@ export async function activate(context: vscode.ExtensionContext) {
 
   // Zero-input bootstrap: in a git repo with no saved state, auto-detect a
   // task from the last commit and seed important files. No typing required.
-  const existing = loadState(root);
-  if (!existing) {
-    const auto = getAutoContext(root);
-    if (auto.suggestedTask && auto.suggestedTask !== "") {
+  // Async so a slow first git launch (antivirus) never blocks activation.
+  if (!loadState(root)) {
+    getAutoContextAsync(root).then((auto) => {
+      // The user may have started a task while git was running.
+      if (!auto.suggestedTask || loadState(root)) return;
       const created = initState(root, auto.suggestedTask);
       created.importantFiles = auto.importantFiles;
       created.autoDetected = true;
       saveState(root, created);
+      provider.hydrate();
       provider.refresh();
-    }
+    }).catch(() => {});
   }
 
   // First-run AI provider picker. If "Decide later" or dismissed, we'll
