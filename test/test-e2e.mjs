@@ -100,8 +100,7 @@ function git(cmd, cwd) {
 function makeRealRepo() {
   const ws = join(tmpdir(), "e2e-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7));
   mkdirSync(ws, { recursive: true });
-  git("init", ws);
-  git("checkout -b main", ws);
+  git("init -b main", ws);   // explicit: Ubuntu's git may default to master
   writeFileSync(join(ws, "index.js"), "console.log('v1');\n");
   git("add -A", ws); git('commit -m "feat: initial project scaffold"', ws);
   writeFileSync(join(ws, "auth.js"), "// auth\n");
