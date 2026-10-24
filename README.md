@@ -42,16 +42,9 @@ All commands are available from the panel or via `Ctrl+Shift+P`:
 
 ## Claude Code integration (MCP)
 
-Contextpoint ships an MCP server. Add this to your Claude Code MCP settings so Claude can read and update your context directly:
+Contextpoint ships an MCP server bundled inside the extension. It is not published to npm, so `npx contextpoint` will not work.
 
-```json
-{
-  "contextpoint": {
-    "command": "npx",
-    "args": ["contextpoint"]
-  }
-}
-```
+To connect it, pick **Claude Code** as your target and press **Connect Claude Code** in the Contextpoint panel (or run `Contextpoint: Connect Claude Code (MCP)` from the command palette). This writes a project-level `.mcp.json` that points Claude Code at the bundled server. Then open Claude Code in the same project folder and approve the `contextpoint` server when prompted (run `/mcp` if it was already open).
 
 Once connected, Claude Code can call `get_context`, `add_constraint`, `add_failed_attempt`, `add_note`, `save_checkpoint`, and `get_state` on your project state.
 
