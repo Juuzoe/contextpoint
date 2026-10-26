@@ -15,7 +15,9 @@ export function mcpEntry(extensionPath: string) {
 
 // Writes/merges a project-scoped .mcp.json so Claude Code discovers the
 // Contextpoint server automatically. Preserves any other servers already
-// configured. Returns the path written, or null on failure.
+// configured. Returns the path written, or null on failure. If an existing
+// .mcp.json can't be parsed, it is left untouched and null is returned, so a
+// corrupt file never causes the user's other servers to be overwritten.
 export function writeMcpConfig(root: string, extensionPath: string): string | null {
   const mcpFile = path.join(root, ".mcp.json");
 
@@ -24,10 +26,10 @@ export function writeMcpConfig(root: string, extensionPath: string): string | nu
     try {
       config = JSON.parse(fs.readFileSync(mcpFile, "utf8"));
     } catch {
-      config = {};
+      return null;
     }
+    if (!config || typeof config !== "object" || Array.isArray(config)) return null;
   }
-  if (!config || typeof config !== "object") config = {};
   if (!config.mcpServers || typeof config.mcpServers !== "object") config.mcpServers = {};
   config.mcpServers.contextpoint = mcpEntry(extensionPath);
 
@@ -43,7 +45,7 @@ export async function connectClaudeCode(root: string, extensionPath: string): Pr
   const written = writeMcpConfig(root, extensionPath);
   if (!written) {
     vscode.window.showErrorMessage(
-      "Contextpoint couldn't write .mcp.json to your project folder. Check folder permissions."
+      "Contextpoint couldn't update .mcp.json. If the file exists, make sure it contains valid JSON (it was left unchanged); otherwise check folder permissions."
     );
     return;
   }
