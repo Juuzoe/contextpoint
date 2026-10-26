@@ -1,4 +1,6 @@
 import * as vscode from "vscode";
+import fs from "fs";
+import path from "path";
 import { startTask }     from "./commands/startTask";
 import { renameTask }    from "./commands/renameTask";
 import { addConstraint } from "./commands/addConstraint";
@@ -16,6 +18,20 @@ import { connectClaudeCode } from "./commands/connectMcp";
 import { loadState, initState, saveState, getAutoContext, getGitContext } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { writeClaudeMd } from "./core/claudeMd";
+
+const DECLINED_KEY = "contextpoint.declinedStateFile";
+
+// Append `.checkpoint/` to the repo's .gitignore unless it's already covered.
+function ensureGitignored(root: string) {
+  const file = path.join(root, ".gitignore");
+  const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  const covered = current
+    .split(/\r?\n/)
+    .some((l) => [".checkpoint", ".checkpoint/", "/.checkpoint", "/.checkpoint/"].includes(l.trim()));
+  if (covered) return;
+  const sep = current === "" || current.endsWith("\n") ? "" : "\n";
+  fs.writeFileSync(file, `${current}${sep}.checkpoint/\n`);
+}
 
 export async function activate(context: vscode.ExtensionContext) {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -57,17 +73,38 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("contextpoint.connectClaudeCode", () => connectClaudeCode(root, context.extensionPath))
   );
 
-  // Zero-input bootstrap: in a git repo with no saved state, auto-detect a
-  // task from the last commit and seed important files. No typing required.
+  // Bootstrap: in a git repo with no saved state, offer to auto-detect a task
+  // from the last commit and seed important files. We never write into the
+  // repo without asking; the prompt is non-blocking so activation stays fast.
   const existing = loadState(root);
-  if (!existing) {
+  if (!existing && !context.workspaceState.get<boolean>(DECLINED_KEY)) {
     const auto = getAutoContext(root);
     if (auto.suggestedTask && auto.suggestedTask !== "") {
-      const created = initState(root, auto.suggestedTask);
-      created.importantFiles = auto.importantFiles;
-      created.autoDetected = true;
-      saveState(root, created);
-      provider.refresh();
+      const withIgnore = "Create and add to .gitignore";
+      const plain = "Create";
+      const never = "Not in this repo";
+      vscode.window
+        .showInformationMessage(
+          "Contextpoint wants to create .checkpoint/state.json in this repo to track your task. Create it?",
+          withIgnore,
+          plain,
+          never
+        )
+        .then((choice) => {
+          if (choice === never) {
+            context.workspaceState.update(DECLINED_KEY, true);
+            return;
+          }
+          if (choice !== withIgnore && choice !== plain) return;
+          if (loadState(root)) return;
+          const created = initState(root, auto.suggestedTask);
+          created.importantFiles = auto.importantFiles;
+          created.autoDetected = true;
+          saveState(root, created);
+          if (choice === withIgnore) ensureGitignored(root);
+          provider.hydrate();
+          provider.refresh();
+        });
     }
   }
 
