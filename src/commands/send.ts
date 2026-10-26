@@ -63,9 +63,7 @@ async function runSend(
   // Record stats for the "last send" line in the sidebar.
   setLastSend({
     provider,
-    beforeLines: result.beforeLines,
     afterLines: result.afterLines,
-    reductionPercent: result.reductionPercent,
     at: new Date().toISOString(),
   });
 
@@ -119,9 +117,7 @@ async function runSend(
 
 export interface LastSend {
   provider: string;
-  beforeLines: number;
   afterLines: number;
-  reductionPercent: number;
   at: string;
 }
 let lastSend: LastSend | null = null;

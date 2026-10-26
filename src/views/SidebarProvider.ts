@@ -217,7 +217,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       : "pick a claude provider";
     const noTask = !state;
     const lastLine = lastSend
-      ? `${lastSend.beforeLines.toLocaleString()} &rarr; ${lastSend.afterLines.toLocaleString()} lines &middot; ${lastSend.reductionPercent}% smaller &middot; ${esc(
+      ? `${lastSend.afterLines.toLocaleString()} lines sent &middot; ${esc(
           new Date(lastSend.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         )}`
       : noTask

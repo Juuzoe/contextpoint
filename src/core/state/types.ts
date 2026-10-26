@@ -34,8 +34,6 @@ export type GitContext = {
 
 export type CompileResult = {
   prompt: string;
-  beforeLines: number;
   afterLines: number;
-  reductionPercent: number;
   includedSections: string[];
 };

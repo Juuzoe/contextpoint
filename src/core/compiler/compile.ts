@@ -1,25 +1,5 @@
 import { CheckpointState, GitContext, CompileResult } from "../state/types";
 
-// An average AI coding conversation already carries a lot of context before
-// you re-explain anything. We estimate that at ~4000 lines, then add the
-// actual state a developer would paste on top for an honest baseline.
-const BASELINE_CONVERSATION_LINES = 4000;
-
-function buildBaseline(state: CheckpointState, git: GitContext): string {
-  return [
-    `Task: ${state.taskGoal}`,
-    `Branch: ${git.branch ?? "unknown"}`,
-    state.constraints.map((c) => `Constraint: ${c}`).join("\n"),
-    state.nonGoals.map((n) => `Non-goal: ${n}`).join("\n"),
-    state.notes.map((n) => `Note: ${n}`).join("\n"),
-    state.failedAttempts.map((f) => `Failed: ${f}`).join("\n"),
-    git.changedFiles.map((f) => `File: ${f}`).join("\n"),
-    git.diffStat,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 function buildPrompt(
   state: CheckpointState,
   git: GitContext,
@@ -84,13 +64,9 @@ function buildPrompt(
 }
 
 export function compile(state: CheckpointState, git: GitContext, openFiles: string[] = []): CompileResult {
-  const baseline = buildBaseline(state, git);
   const { prompt, included } = buildPrompt(state, git, openFiles);
 
-  // Honest baseline: a realistic conversation length plus actual state content.
-  const beforeLines = BASELINE_CONVERSATION_LINES + baseline.split("\n").length;
   const afterLines = prompt.split("\n").length;
-  const reductionPercent = Math.max(0, Math.round((1 - afterLines / beforeLines) * 100));
 
-  return { prompt, beforeLines, afterLines, reductionPercent, includedSections: included };
+  return { prompt, afterLines, includedSections: included };
 }
