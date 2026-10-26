@@ -60,15 +60,15 @@ console.log("\n[mcp-connect] merges, preserving other servers");
   rmSync(ws, { recursive: true, force: true });
 }
 
-console.log("\n[mcp-connect] survives a corrupt existing .mcp.json");
+console.log("\n[mcp-connect] refuses to overwrite a corrupt existing .mcp.json");
 {
   const ws = join(tmpdir(), "mcpc3-" + Date.now());
   mkdirSync(ws, { recursive: true });
-  writeFileSync(join(ws, ".mcp.json"), "{ not valid json ]");
+  const corrupt = '{ "mcpServers": { "other": { "command": "x" } ';
+  writeFileSync(join(ws, ".mcp.json"), corrupt);
   const written = writeMcpConfig(ws, "C:/ext/cp");
-  check(!!written, "still writes a valid file");
-  const cfg = JSON.parse(readFileSync(join(ws, ".mcp.json"), "utf8"));
-  check(!!cfg.mcpServers?.contextpoint, "contextpoint server present after overwrite");
+  check(written === null, "returns null (aborts)");
+  check(readFileSync(join(ws, ".mcp.json"), "utf8") === corrupt, "corrupt file left untouched");
   rmSync(ws, { recursive: true, force: true });
 }
 
