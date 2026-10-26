@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, getCachedGit, refreshGit, getAutoContext } from "../core/index";
+import { loadState, getCachedGit, refreshGit, getAutoContextAsync } from "../core/index";
 import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
 
@@ -38,6 +38,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   // Cached once — only used in the no-task state, and computing it shells out
   // to git (git log). No need to recompute it on every render.
   private _autoSuggest: string | null = null;
+  private _autoSuggestLoading = false;
 
   constructor(
     private readonly root: string,
@@ -136,10 +137,15 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>`;
     } else {
       // Compute the git-derived suggestion once, then reuse it.
-      if (this._autoSuggest === null) {
-        this._autoSuggest = getAutoContext(this.root).suggestedTask || "";
+      // Async: render without it now, re-render once it lands.
+      if (this._autoSuggest === null && !this._autoSuggestLoading) {
+        this._autoSuggestLoading = true;
+        getAutoContextAsync(this.root)
+          .then((a) => { this._autoSuggest = a.suggestedTask || ""; })
+          .catch(() => { this._autoSuggest = ""; })
+          .then(() => { this._autoSuggestLoading = false; this.render(); });
       }
-      const suggested = this._autoSuggest;
+      const suggested = this._autoSuggest ?? "";
       const suggest = suggested
         ? `<button class="usethis" data-action="startTask" data-prefill="${esc(suggested)}" data-ph="start task">start: ${esc(suggested)}</button>`
         : `<button class="goal-btn muted" data-action="startTask" data-ph="describe the task">click to name a task</button>`;

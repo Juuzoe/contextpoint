@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { initState, loadState, saveState, getAutoContext, getGitContext } from "../core/index";
+import { initState, loadState, saveState, getAutoContextAsync, getGitContextAsync } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 
 export async function startTask(root: string, prefill?: string): Promise<void> {
@@ -21,10 +21,10 @@ export async function startTask(root: string, prefill?: string): Promise<void> {
   const created = initState(root, goal);
 
   // Seed important files from the current git changes.
-  const auto = getAutoContext(root);
+  const auto = await getAutoContextAsync(root);
   created.importantFiles = auto.importantFiles;
   saveState(root, created);
-  writeClaudeMd(root, created, getGitContext(root));
+  writeClaudeMd(root, created, await getGitContextAsync(root));
 
   vscode.window.showInformationMessage(`Contextpoint started: ${goal}`);
 }
