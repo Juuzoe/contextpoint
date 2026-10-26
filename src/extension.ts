@@ -13,7 +13,7 @@ import { resetSettings } from "./commands/resetSettings";
 import { ContextpointSidebarProvider } from "./views/SidebarProvider";
 import { showHelp } from "./views/helpPanel";
 import { connectClaudeCode } from "./commands/connectMcp";
-import { loadState, initState, saveState, getAutoContext, getGitContext } from "./core/index";
+import { loadState, initState, saveState, getAutoContextAsync, getGitContext } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { writeClaudeMd } from "./core/claudeMd";
 
@@ -61,14 +61,15 @@ export async function activate(context: vscode.ExtensionContext) {
   // task from the last commit and seed important files. No typing required.
   const existing = loadState(root);
   if (!existing) {
-    const auto = getAutoContext(root);
-    if (auto.suggestedTask && auto.suggestedTask !== "") {
+    getAutoContextAsync(root).then((auto) => {
+      // A task may have been started while git was running.
+      if (loadState(root) || !auto.suggestedTask) return;
       const created = initState(root, auto.suggestedTask);
       created.importantFiles = auto.importantFiles;
       created.autoDetected = true;
       saveState(root, created);
       provider.refresh();
-    }
+    }).catch(() => {});
   }
 
   // First-run AI provider picker. If "Decide later" or dismissed, we'll
