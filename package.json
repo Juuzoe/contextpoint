@@ -4,12 +4,33 @@
   "description": "Preserve AI coding context. Auto-compile compact prompts for Claude, Codex, and Cursor.",
   "version": "0.3.0",
   "publisher": "checkpoint-dev",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "homepage": "https://github.com/Juuzoe/checkpoint#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Juuzoe/checkpoint.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Juuzoe/checkpoint/issues"
+  },
   "engines": {
     "vscode": "^1.85.0",
     "node": ">=18"
   },
   "categories": [
+    "AI",
     "Other"
+  ],
+  "keywords": [
+    "ai",
+    "claude",
+    "codex",
+    "cursor",
+    "context",
+    "prompt",
+    "mcp",
+    "llm"
   ],
   "activationEvents": [
     "onStartupFinished"
