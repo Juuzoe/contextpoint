@@ -3,9 +3,7 @@ import { loadState, getGitContext, compile } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 
 export interface LastCompile {
-  beforeLines: number;
   afterLines: number;
-  reductionPercent: number;
   at: string;
 }
 
@@ -43,14 +41,12 @@ export async function compilePrompt(root: string, channel: vscode.OutputChannel)
 
   // Store last compile stats for the dashboard
   lastCompile = {
-    beforeLines: result.beforeLines,
     afterLines: result.afterLines,
-    reductionPercent: result.reductionPercent,
     at: new Date().toISOString(),
   };
 
-  // Show savings notification
+  // Show confirmation
   vscode.window.showInformationMessage(
-    `Prompt compiled — ${result.beforeLines} → ${result.afterLines} lines (${result.reductionPercent}% smaller). Copied to clipboard.`
+    `Prompt compiled — ${result.afterLines} lines. Copied to clipboard.`
   );
 }

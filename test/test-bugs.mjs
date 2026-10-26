@@ -160,7 +160,7 @@ console.log("\n[bug5] resetSettings should clear the cached API response / send 
   const { resetSettings } = require(join(REPO, "dist/commands/resetSettings.js"));
 
   // simulate a previous API answer + a previous send still cached in memory
-  sendMod.setLastSend({ provider: "api", beforeLines: 4000, afterLines: 20, reductionPercent: 99, at: new Date().toISOString() });
+  sendMod.setLastSend({ provider: "api", afterLines: 20, at: new Date().toISOString() });
   const hadSend = !!sendMod.getLastSend();
 
   const ctx = {

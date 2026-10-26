@@ -366,7 +366,7 @@ console.log("\n[9] reset clears provider + key + caches");
   // prime an in-memory send stat
   clearLastSend();
   const sendMod = require(join(REPO, "dist/commands/send.js"));
-  sendMod.setLastSend({ provider: "api", beforeLines: 4000, afterLines: 20, reductionPercent: 99, at: new Date().toISOString() });
+  sendMod.setLastSend({ provider: "api", afterLines: 20, at: new Date().toISOString() });
   warnQueue.push("Reset");   // confirm dialog
   reset();
   await resetSettings(ctx);
@@ -400,7 +400,6 @@ console.log("\n[part3] print real compiled prompt + CLAUDE.md");
   check(compiled.prompt.includes("## constraints"), "prompt has constraints section");
   check(compiled.prompt.includes("## failed attempts — do not repeat"), "prompt has failed section");
   check(compiled.includedSections.length >= 4, "includedSections reported: " + compiled.includedSections.join(", "));
-  check(compiled.reductionPercent > 0, "reduction% is positive: " + compiled.reductionPercent + "%");
 
   writeClaudeMd(ws, s, git2);
   const md = readFileSync(join(ws, "CLAUDE.md"), "utf8");

@@ -77,9 +77,7 @@ switch (cmd) {
     const result = compile(s, git);
     console.log("\n" + result.prompt + "\n");
     console.log("─".repeat(40));
-    console.log(`Before: ~${result.beforeLines} lines`);
     console.log(`After:  ${result.afterLines} lines`);
-    console.log(`Reduced: ${result.reductionPercent}% smaller`);
     break;
   }
 
