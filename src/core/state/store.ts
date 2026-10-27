@@ -67,6 +67,43 @@ export function saveState(root: string, state: CheckpointState): void {
   }
 }
 
+export type ItemKind = "constraints" | "notes" | "failedAttempts";
+
+export function isItemKind(k: unknown): k is ItemKind {
+  return k === "constraints" || k === "notes" || k === "failedAttempts";
+}
+
+// Items are plain strings, so identity is (index, text). The sidebar can be
+// stale relative to state.json (the MCP server writes it too); if the index no
+// longer holds the same text, fall back to the first matching text, and give up
+// rather than touch the wrong item.
+function locate(list: string[], index: number, text: string): number {
+  if (list[index] === text) return index;
+  return list.indexOf(text);
+}
+
+// Replace (newText string) or remove (newText null) one item. Returns false
+// when the item can't be found or the edit is empty.
+export function changeItem(
+  state: CheckpointState,
+  kind: ItemKind,
+  index: number,
+  text: string,
+  newText: string | null
+): boolean {
+  const list = state[kind];
+  const i = locate(list, index, text);
+  if (i < 0) return false;
+  if (newText === null) {
+    list.splice(i, 1);
+    return true;
+  }
+  const trimmed = newText.trim();
+  if (!trimmed) return false;
+  list[i] = trimmed;
+  return true;
+}
+
 export function initState(root: string, taskGoal: string): CheckpointState {
   const state: CheckpointState = {
     version: 1,

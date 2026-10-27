@@ -2,6 +2,8 @@ import * as vscode from "vscode";
 import { loadState, getCachedGit, refreshGit, getAutoContext } from "../core/index";
 import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
+import { changeSavedItem } from "../commands/editItem";
+import { isItemKind } from "../core/state/store";
 
 function esc(s: string | null | undefined): string {
   return (s ?? "")
@@ -64,7 +66,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     // First paint is instant (cache/HEAD read); real git state hydrates async.
     this.hydrate();
 
-    webviewView.webview.onDidReceiveMessage(async (msg: { command?: string; value?: string }) => {
+    webviewView.webview.onDidReceiveMessage(async (msg: { command?: string; value?: string; kind?: string; index?: number; text?: string }) => {
       // Visible in the Extension Development Host's Debug Console. Makes a
       // posted-vs-handled mismatch obvious instead of silently falling
       // through to `default: return`.
@@ -77,6 +79,16 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         case "addConstraint": await vscode.commands.executeCommand("contextpoint.addConstraint", msg.value); break;
         case "addNote":       await vscode.commands.executeCommand("contextpoint.addNote", msg.value); break;
         case "addFailed":     await vscode.commands.executeCommand("contextpoint.addFailed", msg.value); break;
+        case "editItem":
+          if (isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string" && msg.value) {
+            await changeSavedItem(this.root, msg.kind, msg.index, msg.text, msg.value);
+          }
+          break;
+        case "deleteItem":
+          if (isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string") {
+            await changeSavedItem(this.root, msg.kind, msg.index, msg.text, null);
+          }
+          break;
         case "savePoint":     await vscode.commands.executeCommand("contextpoint.savePoint"); break;
         case "compile":       await vscode.commands.executeCommand("contextpoint.compile"); break;
         case "send":          await vscode.commands.executeCommand("contextpoint.send"); return;
@@ -178,6 +190,16 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       </div>`;
 
     // ---- Saved context ----
+    // Each item gets edit/delete buttons. The original text rides along so the
+    // handler can detect a stale index (state.json changed under the sidebar).
+    const itemRow = (kind: string, cls: string, text: string, i: number) => `
+          <div class="item ${cls}">
+            <span class="item-text">${esc(text)}</span>
+            <span class="item-actions">
+              <button class="item-btn" data-edit="${kind}" data-index="${i}" data-text="${esc(text)}" title="Edit" aria-label="Edit">&#9998;</button>
+              <button class="item-btn" data-del="${kind}" data-index="${i}" data-text="${esc(text)}" title="Delete" aria-label="Delete">&times;</button>
+            </span>
+          </div>`;
     const constraintsSection = state && state.constraints.length
       ? `
         <div class="section">
@@ -185,7 +207,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             <span class="label">constraints</span>
             <span class="badge">${state.constraints.length}</span>
           </div>
-          ${state.constraints.map((c) => `<div class="item constraint">${esc(c)}</div>`).join("")}
+          ${state.constraints.map((c, i) => itemRow("constraints", "constraint", c, i)).join("")}
         </div>`
       : "";
 
@@ -196,7 +218,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             <span class="label">failed attempts</span>
             <span class="badge">${state.failedAttempts.length}</span>
           </div>
-          ${state.failedAttempts.map((f) => `<div class="item failed">${esc(f)}</div>`).join("")}
+          ${state.failedAttempts.map((f, i) => itemRow("failedAttempts", "failed", f, i)).join("")}
         </div>`
       : "";
 
@@ -207,7 +229,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             <span class="label">notes</span>
             <span class="badge">${state.notes.length}</span>
           </div>
-          ${state.notes.map((n) => `<div class="item note">${esc(n)}</div>`).join("")}
+          ${state.notes.map((n, i) => itemRow("notes", "note", n, i)).join("")}
         </div>`
       : "";
 
@@ -529,6 +551,20 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-editor-foreground);
       word-break: break-word;
     }
+    .item { display: flex; align-items: flex-start; gap: 4px; }
+    .item-text { flex: 1; min-width: 0; }
+    .item-actions { flex: none; display: flex; opacity: 0; }
+    .item:hover .item-actions, .item:focus-within .item-actions { opacity: 1; }
+    .item-btn {
+      background: transparent;
+      border: none;
+      padding: 0 3px;
+      color: var(--vscode-descriptionForeground);
+      font-size: 12px;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    .item-btn:hover { color: var(--vscode-editor-foreground); }
     .constraint { border-color: #4FC3F7; }
     .failed { border-color: #FFB74D; }
     .note { border-color: #888; }
@@ -703,9 +739,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const input = document.getElementById('inlineinput');
     const saveBtn = document.getElementById('savebtn');
     let activeAction = null;
+    let activeExtra = null;
 
-    function openInput(action, ph, prefill) {
+    function openInput(action, ph, prefill, extra) {
       activeAction = action;
+      activeExtra = extra || null;
       input.placeholder = ph || '';
       input.value = prefill || '';
       row.style.display = 'flex';
@@ -714,15 +752,17 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     }
     function closeInput() {
       activeAction = null;
+      activeExtra = null;
       input.value = '';
       row.style.display = 'none';
     }
     function submitInput() {
       const v = input.value.trim();
       const action = activeAction;
+      const extra = activeExtra;
       closeInput();
       if (action && v) {
-        vscode.postMessage({ command: action, value: v });
+        vscode.postMessage(Object.assign({ command: action, value: v }, extra));
       }
     }
 
@@ -736,6 +776,26 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           btn.getAttribute('data-ph'),
           btn.getAttribute('data-prefill')
         );
+      });
+    });
+
+    // Per-item edit (reuses the input row, prefilled) and delete (confirmed host-side)
+    function itemInfo(btn, key) {
+      return {
+        kind: btn.getAttribute(key),
+        index: Number(btn.getAttribute('data-index')),
+        text: btn.getAttribute('data-text'),
+      };
+    }
+    document.querySelectorAll('[data-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const info = itemInfo(btn, 'data-edit');
+        openInput('editItem', 'edit', info.text, info);
+      });
+    });
+    document.querySelectorAll('[data-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        vscode.postMessage(Object.assign({ command: 'deleteItem' }, itemInfo(btn, 'data-del')));
       });
     });
 
@@ -757,7 +817,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     document.addEventListener('click', (e) => {
       if (!activeAction) return;
       if (row.contains(e.target)) return;
-      if (e.target.closest('[data-action]')) return;
+      if (e.target.closest('[data-action], [data-edit]')) return;
       closeInput();
     });
   </script>
