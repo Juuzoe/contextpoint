@@ -165,14 +165,14 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>
         <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save snapshot</button>
         <div class="inputrow" id="inputrow" style="display:none;">
-          <input class="inlineinput" id="inlineinput" type="text" />
+          <input class="inlineinput" id="inlineinput" type="text" aria-label="Context entry" />
           <button class="savebtn" id="savebtn">save</button>
         </div>
       </div>`
       : `
       <div class="section">
         <div class="inputrow" id="inputrow" style="display:none;">
-          <input class="inlineinput" id="inlineinput" type="text" />
+          <input class="inlineinput" id="inlineinput" type="text" aria-label="Context entry" />
           <button class="savebtn" id="savebtn">save</button>
         </div>
       </div>`;
@@ -703,19 +703,45 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const input = document.getElementById('inlineinput');
     const saveBtn = document.getElementById('savebtn');
     let activeAction = null;
+    let opener = null;
 
-    function openInput(action, ph, prefill) {
+    // Each refresh replaces the whole document, so remember which control had
+    // focus (by a stable key) and put it back on load.
+    function focusKey(el) {
+      if (!el || el === document.body) return null;
+      if (el.id) return '#' + el.id;
+      const a = el.getAttribute('data-action');
+      if (a) return '[data-action="' + a + '"]';
+      const c = el.getAttribute('data-cmd');
+      if (c) return '[data-cmd="' + c + '"]';
+      return null;
+    }
+    document.addEventListener('focusin', (e) => {
+      const key = e.target === input ? focusKey(opener) : focusKey(e.target);
+      vscode.setState({ focusKey: key });
+    });
+    const saved = vscode.getState();
+    if (saved && saved.focusKey && saved.focusKey !== '#inlineinput') {
+      const el = document.querySelector(saved.focusKey);
+      if (el && el.offsetParent !== null) el.focus();
+    }
+
+    function openInput(action, ph, prefill, from) {
       activeAction = action;
+      opener = from || null;
       input.placeholder = ph || '';
+      input.setAttribute('aria-label', ph || 'Context entry');
       input.value = prefill || '';
       row.style.display = 'flex';
       input.focus();
       if (prefill) input.select();
     }
     function closeInput() {
+      const hadFocus = document.activeElement === input;
       activeAction = null;
       input.value = '';
       row.style.display = 'none';
+      if (hadFocus && opener && opener.isConnected) opener.focus();
     }
     function submitInput() {
       const v = input.value.trim();
@@ -734,7 +760,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         openInput(
           action,
           btn.getAttribute('data-ph'),
-          btn.getAttribute('data-prefill')
+          btn.getAttribute('data-prefill'),
+          btn
         );
       });
     });
