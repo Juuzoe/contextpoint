@@ -183,14 +183,14 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>
         <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save snapshot</button>
         <div class="inputrow" id="inputrow" style="display:none;">
-          <input class="inlineinput" id="inlineinput" type="text" />
+          <input class="inlineinput" id="inlineinput" type="text" aria-label="Context entry" />
           <button class="savebtn" id="savebtn">save</button>
         </div>
       </div>`
       : `
       <div class="section">
         <div class="inputrow" id="inputrow" style="display:none;">
-          <input class="inlineinput" id="inlineinput" type="text" />
+          <input class="inlineinput" id="inlineinput" type="text" aria-label="Context entry" />
           <button class="savebtn" id="savebtn">save</button>
         </div>
       </div>`;
@@ -746,21 +746,52 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const saveBtn = document.getElementById('savebtn');
     let activeAction = null;
     let activeExtra = null;
+    let opener = null;
 
-    function openInput(action, ph, prefill, extra) {
+    // Each refresh replaces the whole document, so remember which control had
+    // focus (by a stable key) and put it back on load.
+    function focusKey(el) {
+      if (!el || el === document.body) return null;
+      if (el.id) return '#' + el.id;
+      const a = el.getAttribute('data-action');
+      if (a) return '[data-action="' + a + '"]';
+      const c = el.getAttribute('data-cmd');
+      if (c) return '[data-cmd="' + c + '"]';
+      // Per-item edit/delete buttons repeat, so the key needs the index too.
+      for (const k of ['data-edit', 'data-del']) {
+        const kind = el.getAttribute(k);
+        if (kind) return '[' + k + '="' + kind + '"][data-index="' + el.getAttribute('data-index') + '"]';
+      }
+      return null;
+    }
+    document.addEventListener('focusin', (e) => {
+      const key = e.target === input ? focusKey(opener) : focusKey(e.target);
+      vscode.setState({ focusKey: key });
+    });
+    const saved = vscode.getState();
+    if (saved && saved.focusKey && saved.focusKey !== '#inlineinput') {
+      const el = document.querySelector(saved.focusKey);
+      if (el && el.offsetParent !== null) el.focus();
+    }
+
+    function openInput(action, ph, prefill, from, extra) {
       activeAction = action;
       activeExtra = extra || null;
+      opener = from || null;
       input.placeholder = ph || '';
+      input.setAttribute('aria-label', ph || 'Context entry');
       input.value = prefill || '';
       row.style.display = 'flex';
       input.focus();
       if (prefill) input.select();
     }
     function closeInput() {
+      const hadFocus = document.activeElement === input;
       activeAction = null;
       activeExtra = null;
       input.value = '';
       row.style.display = 'none';
+      if (hadFocus && opener && opener.isConnected) opener.focus();
     }
     function submitInput() {
       const v = input.value.trim();
@@ -780,7 +811,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         openInput(
           action,
           btn.getAttribute('data-ph'),
-          btn.getAttribute('data-prefill')
+          btn.getAttribute('data-prefill'),
+          btn
         );
       });
     });
@@ -796,7 +828,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     document.querySelectorAll('[data-edit]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const info = itemInfo(btn, 'data-edit');
-        openInput('editItem', 'edit', info.text, info);
+        openInput('editItem', 'edit', info.text, btn, info);
       });
     });
     document.querySelectorAll('[data-del]').forEach((btn) => {
