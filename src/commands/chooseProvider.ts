@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { setApiKey, hasApiKey } from "./setApiKey";
 
 export type AiProvider = "code" | "desktop" | "browser" | "api";
 export const PROVIDER_KEY = "contextpoint.aiProvider";
@@ -27,17 +28,17 @@ export async function chooseProvider(
     [
       {
         label: "$(account) Use my Claude subscription",
-        description: "Opens Claude Code, Desktop, or browser — no API key",
+        description: "Opens Claude Code, the desktop app, or your browser. No API key.",
         value: "subscription",
       },
       {
         label: "$(key) Use Anthropic API key",
-        description: "Get responses inside VS Code — requires API credits",
+        description: "Shows replies inside VS Code. Uses your API credits.",
         value: "api",
       },
     ],
     {
-      title: "Contextpoint — How do you want to use AI?",
+      title: "Contextpoint: how should your context reach Claude?",
       placeHolder: "Choose how Contextpoint sends your context to Claude",
       ignoreFocusOut: true,
     }
@@ -65,8 +66,8 @@ export async function chooseProvider(
         },
       ],
       {
-        title: "Contextpoint — Where should it open?",
-        placeHolder: "Pick where your prompt gets sent",
+        title: "Contextpoint: where should your prompt open?",
+        placeHolder: "Pick a destination",
         ignoreFocusOut: true,
       }
     );
@@ -76,7 +77,10 @@ export async function chooseProvider(
     return sub.value;
   }
 
+  // Only persist "api" once a key actually exists — persisting first and
+  // letting the user cancel the key prompt left a sticky broken provider.
+  const keyed = (await hasApiKey(context.secrets)) || (await setApiKey(context.secrets));
+  if (!keyed) return undefined;
   await setProvider(context, "api");
-  await vscode.commands.executeCommand("contextpoint.setApiKey");
   return "api";
 }

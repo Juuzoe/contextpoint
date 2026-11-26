@@ -1,9 +1,13 @@
 import * as vscode from "vscode";
-import { loadState, getGitContext, compile } from "../core/index";
+import { loadState, getGitContext, compile, formatTokens } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { collectOpenFiles } from "./openFiles";
 
 export interface LastCompile {
+  beforeLines: number;
   afterLines: number;
+  reductionPercent: number;
+  promptTokens: number;
   at: string;
 }
 
@@ -18,15 +22,15 @@ export async function compilePrompt(root: string, channel: vscode.OutputChannel)
   if (!state) { vscode.window.showErrorMessage("No active task. Run Contextpoint: Start New Task first."); return; }
 
   const git = getGitContext(root);
+  const openFiles = collectOpenFiles();
 
-  // Open editor files give the AI extra context without the user listing them.
-  const openFiles = vscode.workspace.textDocuments
-    .filter((d) => !d.isUntitled && d.uri.scheme === "file")
-    .map((d) => vscode.workspace.asRelativePath(d.uri))
-    .filter((f) => !f.includes("node_modules"))
-    .slice(0, 5);
-
-  const result = compile(state, git, openFiles);
+  let budget = 0;
+  try {
+    budget = vscode.workspace.getConfiguration("contextpoint").get<number>("maxPromptTokens", 0) || 0;
+  } catch {
+    budget = 0;
+  }
+  const result = compile(state, git, openFiles, { budgetTokens: budget > 0 ? budget : 0 });
 
   // Show the prompt in a single reusable output view (never accumulates tabs)
   channel.clear();
@@ -41,12 +45,14 @@ export async function compilePrompt(root: string, channel: vscode.OutputChannel)
 
   // Store last compile stats for the dashboard
   lastCompile = {
+    beforeLines: result.beforeLines,
     afterLines: result.afterLines,
+    reductionPercent: result.reductionPercent,
+    promptTokens: result.promptTokens,
     at: new Date().toISOString(),
   };
 
-  // Show confirmation
   vscode.window.showInformationMessage(
-    `Prompt compiled — ${result.afterLines} lines. Copied to clipboard.`
+    `Prompt compiled: ~${formatTokens(result.promptTokens)} tokens, ${result.afterLines} lines. It's on your clipboard.`
   );
 }

@@ -1,5 +1,7 @@
-export { initState, loadState, saveState } from "./state/store";
-export { getGitContext, getAutoContext, getGitContextAsync, getAutoContextAsync } from "./git/context";
+export { initState, loadState, loadStateEx, backupCorruptState, saveState, mutateState } from "./state/store";
+export { getGitContext, getAutoContext, getGitContextAsync, getAutoContextAsync, getDiffSince } from "./git/context";
 export { getCachedGit, refreshGit, readBranchFast } from "./git/cache";
 export { compile } from "./compiler/compile";
+export { estimateTokens, formatTokens } from "./tokens";
+export { loadLedger, recordSend, recordCalibration } from "./ledger";
 export type { CheckpointState, GitContext, CompileResult } from "./state/types";

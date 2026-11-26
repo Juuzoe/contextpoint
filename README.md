@@ -1,66 +1,123 @@
 # Contextpoint
 
-Stop re-explaining your coding task to AI.
+Your project's memory for AI coding sessions.
 
-## What it does
+## The problem it solves
 
-When you work with Claude, Codex, or Cursor across multiple sessions, you end up re-pasting the same context every time. Contextpoint saves your current task, constraints, and what already failed — then compiles it into a compact prompt you can paste into any AI tool.
+You open a fresh Claude chat and type the same paragraph again: what you're building, which files matter, what the model must not touch, which approach already failed on Tuesday. Contextpoint keeps that paragraph for you, per project, and delivers it in one click.
 
-## How it works
+It starts before you type anything. Open a git repo and Contextpoint reads your latest commit to name the task.
 
-1. Open a project in VS Code
-2. Click `+ task` in the Contextpoint panel and describe what you are building
-3. Add constraints (things the AI must not change) and failed attempts (what already broke)
-4. Hit `compile prompt` — Contextpoint generates a compact markdown prompt and copies it to clipboard
-5. Paste it into Claude, Codex, Cursor, or ChatGPT
+## How you use it
 
-The compiled prompt includes your task, constraints, failed attempts, notes, git branch, and changed files. It skips everything that doesn't matter.
+1. Open a project in VS Code and click the Contextpoint icon in the activity bar
+2. Accept the task Contextpoint detected from your last commit, or click it and rename it
+3. Add constraints (rules Claude must not break) and failed attempts (dead ends you already hit)
+4. Press **send** or `Ctrl+Alt+S`
 
-## Why
+Contextpoint compiles your task, constraints, failed attempts, notes, branch, changed files, and open editors into a short prompt, then hands it to Claude.
 
-AI tools lose context between sessions. You end up re-explaining the same constraints and re-hitting the same dead ends. Contextpoint keeps a running record of what matters and compresses it on demand.
+## Where the prompt goes
+
+You pick once on first send. Change it any time with **Contextpoint: Change AI Provider**.
+
+- **Claude Code**, opened in your project folder
+- **Claude desktop app**
+- **claude.ai** in your browser
+- **Anthropic API**, with the reply shown inside VS Code
+
+The first three ride on your Claude subscription. Only the API path asks for a key.
+
+## Claude Code works the context itself (MCP)
+
+Contextpoint ships an MCP server, so Claude Code reads and updates your context without any copying.
+
+Run **Contextpoint: Connect Claude Code (MCP)** once. It writes a project-scoped `.mcp.json`, keeps any other MCP servers you have configured, and points Claude Code at a version-stable launcher, so the connection survives extension updates. Restart Claude Code and it can call:
+
+| Tool | What Claude does with it |
+| --- | --- |
+| `get_context` | Reads the compiled context. If nothing changed since the last call, the server answers with one line instead of the full prompt. `force:true` overrides; `max_tokens` trims to a budget. |
+| `get_changes_since_checkpoint` | Catches up after a break: commits and files since the last snapshot, plus a warning when you're on a different branch than the snapshot. |
+| `start_task` / `complete_task` | Begins or finishes a task from inside Claude Code. |
+| `add_constraint`, `add_note`, `add_failed_attempt`, `add_non_goal` | Writes context back mid-session. The server spots near-duplicates and skips them. |
+| `add_important_file` | Marks a file as central to the task. |
+| `remove_item` | Prunes context that no longer applies, so it stops costing tokens in future prompts. |
+| `save_checkpoint` | Snapshots progress with branch and commit. |
+| `set_task_status` | Sets active, paused, or done. |
+| `get_state` | Reads the raw state as JSON. |
+
+Contextpoint is not on npm, so an `npx contextpoint` entry in `.mcp.json` fails. Use the one-click command; it wires the correct path. If Claude Code launches the server from a subdirectory, the server walks up and finds your project state on its own.
+
+## Token accounting
+
+Each compile shows an estimated token count. The sidebar keeps a per-project ledger: tokens sent, and tokens you skipped re-typing because the context was already saved. On the API path, real usage numbers from Anthropic calibrate the estimator.
+
+Lockfiles and build output (`package-lock.json`, `dist/`, minified bundles) collapse into a single line in the changed-files list. This keeps a model from spending 20k tokens reading a lockfile it never needed.
+
+Want a hard ceiling? Set `contextpoint.maxPromptTokens`. Contextpoint trims notes and file lists first, marks what it cut, and leaves your task, constraints, and failed attempts intact.
+
+## CLAUDE.md, maintained without clobbering yours
+
+Contextpoint maintains a managed block, fenced by `<!-- contextpoint:begin -->` markers, inside your project's `CLAUDE.md`. Claude Code loads that file at the start of each session, so your context arrives before you type. If you hand-wrote a `CLAUDE.md`, Contextpoint appends its block and updates it in place, leaving the rest of the file untouched. Writes go through a temp file and rename, so Claude can't read a half-written file. Contextpoint caps the lists, so the file stays small.
+
+## A progress journal with no typing
+
+Each git commit records a snapshot, with the commit message as the summary. Turn it off with `contextpoint.autoSnapshotOnCommit`. Paired with `get_changes_since_checkpoint`, your next session starts from a recorded trail of commits and snapshots.
+
+## Contextpoint catches branch changes
+
+Switch branches and Contextpoint warns you that your saved context describes the old one, then offers a snapshot. This works in plain clones, git worktrees, and submodules.
 
 ## Privacy
 
-Everything is local. Contextpoint reads your repo locally and generates a prompt you review before sending anywhere. No account, no backend, no upload.
+Contextpoint runs entirely on your machine. It reads your repo locally and compiles a prompt you can see before it goes anywhere. It needs no account, no backend, and no telemetry. If you use an API key, VS Code's secret storage holds it.
 
 ## Install
 
-Search `Contextpoint` in the VS Code Marketplace or install from the `.vsix` file directly.
+Search **Contextpoint** in the VS Code Marketplace, or install the `.vsix`:
+
+```bash
+code --install-extension contextpoint-1.1.0.vsix
+```
 
 ## Commands
 
-All commands are available from the panel or via `Ctrl+Shift+P`:
+From the panel or `Ctrl+Shift+P`:
 
-- `Contextpoint: Start New Task`
-- `Contextpoint: Add Constraint`
-- `Contextpoint: Add Note`
-- `Contextpoint: Add Failed Attempt`
-- `Contextpoint: Save Snapshot`
-- `Contextpoint: Compile Prompt`
-- `Contextpoint: Send to Claude` (bound to `Ctrl+Alt+S`)
+| Command | |
+| --- | --- |
+| `Contextpoint: Send to Claude` | `Ctrl+Alt+S` / `Cmd+Alt+S` |
+| `Contextpoint: Compile Prompt` | |
+| `Contextpoint: Start New Task` | |
+| `Contextpoint: Rename Task` | |
+| `Contextpoint: Add Constraint` | |
+| `Contextpoint: Add Note` | |
+| `Contextpoint: Add Failed Attempt` | |
+| `Contextpoint: Save Snapshot` | |
+| `Contextpoint: Connect Claude Code (MCP)` | |
+| `Contextpoint: Change AI Provider` | |
+| `Contextpoint: Set Anthropic API Key` | |
+| `Contextpoint: Reset AI Settings` | |
+| `Contextpoint: How It Works` | |
 
-## Claude Code integration (MCP)
+## Where your data lives
 
-Contextpoint ships an MCP server bundled inside the extension. It is not published to npm, so `npx contextpoint` will not work.
+State sits in `.contextpoint/state.json` at your project root. Add `.contextpoint/` to `.gitignore`; it's per-machine state.
 
-To connect it, pick **Claude Code** as your target and press **Connect Claude Code** in the Contextpoint panel (or run `Contextpoint: Connect Claude Code (MCP)` from the command palette). This writes a project-level `.mcp.json` that points Claude Code at the bundled server. Then open Claude Code in the same project folder and approve the `contextpoint` server when prompted (run `/mcp` if it was already open).
+`CLAUDE.md` lands in the project root too. Commit that one if you want your team to share the context.
 
-Once connected, Claude Code can call `get_context`, `add_constraint`, `add_failed_attempt`, `add_note`, `save_checkpoint`, and `get_state` on your project state.
+## Development
 
-## Local state
-
-Contextpoint saves state to `.checkpoint/state.json` in your project root. This folder is local only — add it to your `.gitignore`.
-
-Contextpoint also auto-generates a `CLAUDE.md` at the project root so Claude Code picks up your task, constraints, failed attempts, and last snapshot on every session start.
-
-## Roadmap
-
-- Auto-detect task from recent commit messages ✓
-- Branch-change warnings ✓
-- MCP server support for Claude Code ✓
-- One-click send to Claude subscription (deep link) or API ✓
+```bash
+npm install
+npm test     # 305 assertions across 12 suites
+npm run build
+```
 
 ## License
 
 MIT
+
+---
+
+Built by [Maksym Gavrylenko](https://github.com/Juuzoe) at [Valten Studio](https://github.com/Juuzoe/contextpoint)

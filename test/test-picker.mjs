@@ -48,8 +48,8 @@ function mkRepo(withState) {
   execSync('git commit -m "feat: seed commit here"', { cwd: ws, stdio: "ignore", shell: true,
     env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } });
   if (withState) {
-    mkdirSync(join(ws, ".checkpoint"), { recursive: true });
-    writeFileSync(join(ws, ".checkpoint/state.json"), JSON.stringify({
+    mkdirSync(join(ws, ".contextpoint"), { recursive: true });
+    writeFileSync(join(ws, ".contextpoint/state.json"), JSON.stringify({
       version: 1, taskId: "t", taskGoal: "Task", status: "active",
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       constraints: [], nonGoals: [], notes: [], failedAttempts: [], importantFiles: [], checkpoints: [],
@@ -173,18 +173,26 @@ console.log("\n[fix2d] escape on step 2 saves nothing");
   check(saved === "UNTOUCHED", "globalState untouched", "saved: " + saved);
 }
 
-console.log("\n[fix2e] api path saves 'api' and triggers setApiKey");
+console.log("\n[fix2e] api path with an existing key saves 'api'");
 {
-  let saved, executed = [];
-  const prev = vscodeMock.commands.executeCommand;
-  vscodeMock.commands.executeCommand = async (c) => { executed.push(c); };
-  const ctx = { globalState: { get: () => undefined, update: async (k, v) => { saved = v; } }, secrets: { get: async () => undefined } };
+  let saved = "UNTOUCHED";
+  const ctx = { globalState: { get: () => undefined, update: async (k, v) => { saved = v; } }, secrets: { get: async () => "sk-ant-existing" } };
   quickPickReturns = [{ value: "api" }];
   const got = await chooseProvider(ctx);
-  vscodeMock.commands.executeCommand = prev;
   check(got === "api", "returns 'api'");
   check(saved === "api", "saved 'api'", "saved: " + saved);
-  check(executed.includes("contextpoint.setApiKey"), "triggers contextpoint.setApiKey", "executed: " + JSON.stringify(executed));
+}
+
+console.log("\n[fix2e2] api path, key prompt cancelled -> nothing persisted");
+{
+  // Persisting "api" before a key exists left a sticky broken provider —
+  // cancelling the key prompt must leave provider unset.
+  let saved = "UNTOUCHED";
+  const ctx = { globalState: { get: () => undefined, update: async (k, v) => { saved = v; } }, secrets: { get: async () => undefined, store: async () => {}, delete: async () => {} } };
+  quickPickReturns = [{ value: "api" }];
+  const got = await chooseProvider(ctx); // showInputBox mock returns undefined = cancel
+  check(got === undefined, "returns undefined on cancelled key prompt");
+  check(saved === "UNTOUCHED", "provider NOT persisted without a key", "saved: " + saved);
 }
 
 console.log("\n[fix2f] desktop and browser still route");

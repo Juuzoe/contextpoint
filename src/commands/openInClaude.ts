@@ -10,6 +10,6 @@ export async function openInClaude(prompt: string): Promise<void> {
   await vscode.env.clipboard.writeText(prompt);
   await vscode.env.openExternal(vscode.Uri.parse("https://claude.ai/new"));
   vscode.window.showInformationMessage(
-    "Prompt copied to clipboard — press Ctrl/Cmd+V to paste it into the new chat."
+    "Prompt copied. Press Ctrl+V (Cmd+V on a Mac) to paste it into the new chat."
   );
 }

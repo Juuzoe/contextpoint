@@ -1,19 +1,19 @@
 {
   "name": "contextpoint",
   "displayName": "Contextpoint",
-  "description": "Preserve AI coding context. Auto-compile compact prompts for Claude, Codex, and Cursor.",
-  "version": "0.3.0",
-  "publisher": "checkpoint-dev",
+  "description": "Project memory for AI coding. One click sends Claude a compact prompt with your task, constraints, and dead ends. Claude Code can read and update it over MCP.",
+  "version": "1.1.0",
+  "publisher": "valten-studio",
   "license": "MIT",
-  "icon": "media/icon.png",
-  "homepage": "https://github.com/Juuzoe/checkpoint#readme",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Juuzoe/checkpoint.git"
+    "url": "https://github.com/Juuzoe/contextpoint.git"
   },
   "bugs": {
-    "url": "https://github.com/Juuzoe/checkpoint/issues"
+    "url": "https://github.com/Juuzoe/contextpoint/issues"
   },
+  "homepage": "https://github.com/Juuzoe/contextpoint#readme",
   "engines": {
     "vscode": "^1.85.0",
     "node": ">=18"
@@ -23,14 +23,15 @@
     "Other"
   ],
   "keywords": [
-    "ai",
     "claude",
-    "codex",
-    "cursor",
+    "ai",
     "context",
     "prompt",
     "mcp",
-    "llm"
+    "claude-code",
+    "cursor",
+    "copilot",
+    "git"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -122,6 +123,21 @@
           "type": "webview"
         }
       ]
+    },
+    "configuration": {
+      "title": "Contextpoint",
+      "properties": {
+        "contextpoint.maxPromptTokens": {
+          "type": "number",
+          "default": 0,
+          "markdownDescription": "Cap compiled prompts at this many estimated tokens. Contextpoint trims notes, changed files, and open files first, and marks what it cut. Your task, constraints, and failed attempts survive the cut. `0` means no cap."
+        },
+        "contextpoint.autoSnapshotOnCommit": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Record a snapshot on every git commit, using the commit message as the summary. You get a progress journal without typing a word."
+        }
+      }
     }
   },
   "scripts": {

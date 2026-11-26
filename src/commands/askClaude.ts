@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { callClaude } from "../core/ai/claude";
+import { recordCalibration } from "../core/ledger";
 import { getApiKey } from "./setApiKey";
 
 export interface LastAsk {
@@ -21,16 +22,17 @@ export function clearLastAsk(): void { lastAsk = null; }
 // API-only path. `send.ts` compiles the prompt once and hands it here so we
 // don't duplicate the compile step.
 export async function askClaudeApi(
-  _root: string,
+  root: string,
   context: vscode.ExtensionContext,
   channel: vscode.OutputChannel,
   refresh: () => void,
-  prompt: string
+  prompt: string,
+  estimatedTokens = 0
 ): Promise<void> {
   const apiKey = await getApiKey(context.secrets);
   if (!apiKey) {
     const pick = await vscode.window.showWarningMessage(
-      "No Anthropic API key set.",
+      "You haven't saved an Anthropic API key yet.",
       "Set API Key"
     );
     if (pick === "Set API Key") {
@@ -64,6 +66,10 @@ export async function askClaudeApi(
       outputTokens: result.outputTokens,
       at: new Date().toISOString(),
     };
+    // Real usage came back — tighten the token estimator with it.
+    if (estimatedTokens > 0 && result.inputTokens > 0) {
+      recordCalibration(root, estimatedTokens, result.inputTokens);
+    }
     channel.clear();
     channel.appendLine(`# claude response (${result.model})`);
     channel.appendLine(`# tokens: ${result.inputTokens} in / ${result.outputTokens} out`);

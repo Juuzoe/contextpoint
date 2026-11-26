@@ -30,21 +30,29 @@ const ok = (m) => { console.log("  ✓ " + m); pass++; };
 const bad = (m, e) => { console.error("  ✗ " + m + (e ? "\n      -> " + e : "")); fail++; };
 const check = (c, m, e) => c ? ok(m) : bad(m, e);
 
-const { writeMcpConfig, mcpServerPath } = require(join(REPO, "dist/commands/connectMcp.js"));
+const { writeMcpConfig, writeLauncher, mcpServerPath } = require(join(REPO, "dist/commands/connectMcp.js"));
 
-console.log("\n[mcp-connect] writes a working .mcp.json");
+console.log("\n[mcp-connect] writes a working .mcp.json via a version-stable launcher");
 {
   const ws = join(tmpdir(), "mcpc-" + Date.now());
+  const storage = join(tmpdir(), "mcpc-storage-" + Date.now());
   mkdirSync(ws, { recursive: true });
   const extPath = "C:/ext/contextpoint";
-  const written = writeMcpConfig(ws, extPath);
+  // The launcher lives in globalStorage (survives extension updates) and
+  // requires the CURRENT versioned server path.
+  const launcher = writeLauncher(storage, extPath);
+  check(!!launcher, "launcher written to global storage");
+  const launcherSrc = readFileSync(launcher, "utf8");
+  check(launcherSrc.includes(JSON.stringify(mcpServerPath(extPath))), "launcher requires the bundled server", launcherSrc);
+
+  const written = writeMcpConfig(ws, launcher);
   check(written === join(ws, ".mcp.json"), "returns the .mcp.json path");
   const cfg = JSON.parse(readFileSync(join(ws, ".mcp.json"), "utf8"));
   check(cfg.mcpServers?.contextpoint?.command === "node", "uses node, not the broken npx");
   const arg = cfg.mcpServers.contextpoint.args[0];
-  check(arg === mcpServerPath(extPath), "points at the bundled server script", arg);
-  check(arg.endsWith(join("dist", "mcp", "index.js")), "path ends dist/mcp/index.js");
+  check(arg === launcher, "points at the stable launcher, not a versioned dir", arg);
   rmSync(ws, { recursive: true, force: true });
+  rmSync(storage, { recursive: true, force: true });
 }
 
 console.log("\n[mcp-connect] merges, preserving other servers");
@@ -76,8 +84,8 @@ console.log("\n[mcp-connect] refuses to overwrite a corrupt existing .mcp.json")
 console.log("\n[mcp-connect] server defaults root to cwd (get_context with no args)");
 {
   const ws = join(tmpdir(), "mcpc4-" + Date.now());
-  mkdirSync(join(ws, ".checkpoint"), { recursive: true });
-  writeFileSync(join(ws, ".checkpoint/state.json"), JSON.stringify({
+  mkdirSync(join(ws, ".contextpoint"), { recursive: true });
+  writeFileSync(join(ws, ".contextpoint/state.json"), JSON.stringify({
     version: 1, taskId: "t", taskGoal: "CwdTask", status: "active",
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     constraints: [], nonGoals: [], notes: [], failedAttempts: [], importantFiles: [], checkpoints: [],

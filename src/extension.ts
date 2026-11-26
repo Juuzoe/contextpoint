@@ -14,23 +14,33 @@ import { chooseProvider, getProvider } from "./commands/chooseProvider";
 import { resetSettings } from "./commands/resetSettings";
 import { ContextpointSidebarProvider } from "./views/SidebarProvider";
 import { showHelp } from "./views/helpPanel";
-import { connectClaudeCode } from "./commands/connectMcp";
-import { loadState, initState, saveState, getAutoContextAsync, getGitContext } from "./core/index";
+import { connectClaudeCode, writeLauncher, repairMcpConfig } from "./commands/connectMcp";
+import {
+  loadStateEx,
+  backupCorruptState,
+  initState,
+  saveState,
+  loadState,
+  mutateState,
+  getAutoContextAsync,
+  getGitContext,
+} from "./core/index";
 import { watchBranch } from "./core/git/watcher";
+import { watchCommits } from "./core/git/commitWatcher";
 import { writeClaudeMd } from "./core/claudeMd";
 
 const DECLINED_KEY = "contextpoint.declinedStateFile";
 
-// Append `.checkpoint/` to the repo's .gitignore unless it's already covered.
+// Append `.contextpoint/` to the repo's .gitignore unless it's already covered.
 function ensureGitignored(root: string) {
   const file = path.join(root, ".gitignore");
   const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const covered = current
     .split(/\r?\n/)
-    .some((l) => [".checkpoint", ".checkpoint/", "/.checkpoint", "/.checkpoint/"].includes(l.trim()));
+    .some((l) => [".contextpoint", ".contextpoint/", "/.contextpoint", "/.contextpoint/"].includes(l.trim()));
   if (covered) return;
   const sep = current === "" || current.endsWith("\n") ? "" : "\n";
-  fs.writeFileSync(file, `${current}${sep}.checkpoint/\n`);
+  fs.writeFileSync(file, `${current}${sep}.contextpoint/\n`);
 }
 
 export async function activate(context: vscode.ExtensionContext) {
@@ -41,7 +51,12 @@ export async function activate(context: vscode.ExtensionContext) {
   provider.hasApiKey = await hasApiKey(context.secrets);
   provider.aiProvider = getProvider(context);
 
-  const refresh = () => provider.refresh();
+  // Commands both re-render AND kick an async git refresh, so the changed-
+  // files list tracks the working tree instead of freezing at first paint.
+  const refresh = () => {
+    provider.hydrate();
+    provider.refresh();
+  };
   const refreshKey = async () => {
     provider.hasApiKey = await hasApiKey(context.secrets);
     provider.aiProvider = getProvider(context);
@@ -70,14 +85,37 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("contextpoint.changeAiProvider", () => chooseProvider(context).then(refreshKey)),
     vscode.commands.registerCommand("contextpoint.resetSettings",    () => resetSettings(context).then(refreshKey)),
     vscode.commands.registerCommand("contextpoint.showHelp",         () => showHelp()),
-    vscode.commands.registerCommand("contextpoint.connectClaudeCode", () => connectClaudeCode(root, context.extensionPath))
+    vscode.commands.registerCommand("contextpoint.connectClaudeCode", () =>
+      connectClaudeCode(root, context.extensionPath, context.globalStorageUri.fsPath)
+    ),
+    // Coming back to the window is the natural "what changed?" moment —
+    // refresh the git cache so the sidebar reflects work done in terminals.
+    vscode.window.onDidChangeWindowState((e) => {
+      if (e.focused) provider.hydrate();
+    })
   );
+
+  // Keep every .mcp.json ever written alive across extension updates: the
+  // launcher lives at a version-stable path and is re-pointed here, and a
+  // config still naming a dead versioned path is silently healed.
+  const launcher = writeLauncher(context.globalStorageUri.fsPath, context.extensionPath);
+  if (launcher) repairMcpConfig(root, launcher);
 
   // Bootstrap: in a git repo with no saved state, offer to auto-detect a task
   // from the last commit and seed important files. We never write into the
   // repo without asking; the prompt is non-blocking.
   // Async so a slow first git launch (antivirus) never blocks activation.
-  if (!loadState(root) && !context.workspaceState.get<boolean>(DECLINED_KEY)) {
+  // A CORRUPT state.json is never auto-overwritten: back it up first.
+  const { state: existing, corrupt } = loadStateEx(root);
+  if (corrupt) {
+    const backup = backupCorruptState(root);
+    vscode.window.showWarningMessage(
+      backup
+        ? `Contextpoint couldn't read your saved state, so it moved the file to ${backup}.`
+        : "Contextpoint couldn't read your saved state or back it up, so it left the file alone."
+    );
+  }
+  if (!existing && (!corrupt || backupWorked(root)) && !context.workspaceState.get<boolean>(DECLINED_KEY)) {
     getAutoContextAsync(root).then(async (auto) => {
       // The user may have started a task while git was running.
       if (!auto.suggestedTask || loadState(root)) return;
@@ -85,7 +123,7 @@ export async function activate(context: vscode.ExtensionContext) {
       const plain = "Create";
       const never = "Not in this repo";
       const choice = await vscode.window.showInformationMessage(
-        "Contextpoint wants to create .checkpoint/state.json in this repo to track your task. Create it?",
+        "Contextpoint wants to create .contextpoint/state.json in this repo to track your task. Create it?",
         withIgnore,
         plain,
         never
@@ -117,7 +155,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const branchWatcher = watchBranch(root, (newBranch, oldBranch) => {
     vscode.window
       .showWarningMessage(
-        `Branch changed: ${oldBranch} → ${newBranch}. Contextpoint context may be stale.`,
+        `You switched from ${oldBranch} to ${newBranch}. Your saved context still describes ${oldBranch}.`,
         "Save Snapshot",
         "Dismiss"
       )
@@ -131,12 +169,51 @@ export async function activate(context: vscode.ExtensionContext) {
     if (current) {
       writeClaudeMd(root, current, getGitContext(root));
     }
-    provider.hydrate();
-    provider.refresh();
+    refresh();
   });
   context.subscriptions.push(branchWatcher);
 
+  // Every git commit is a free, already-written progress summary — record it
+  // as a checkpoint automatically (opt-out via setting).
+  let autoCheckpoint = true;
+  try {
+    autoCheckpoint = vscode.workspace
+      .getConfiguration("contextpoint")
+      .get<boolean>("autoSnapshotOnCommit", true);
+  } catch {
+    autoCheckpoint = true;
+  }
+  if (autoCheckpoint) {
+    const commitWatcher = watchCommits(root, (hash, message) => {
+      const git = getGitContext(root);
+      const updated = mutateState(root, (s) => {
+        // Dedupe: rebases/amends can re-report; skip if tip already recorded.
+        if (s.checkpoints.at(-1)?.commit === hash) return;
+        s.checkpoints.push({
+          id: `cp_${Date.now()}`,
+          createdAt: new Date().toISOString(),
+          branch: git.branch ?? undefined,
+          commit: hash,
+          changedFiles: [],
+          summary: message || "commit",
+          autoDetected: true,
+        });
+      });
+      if (updated) {
+        writeClaudeMd(root, updated, git);
+        refresh();
+      }
+    });
+    context.subscriptions.push(commitWatcher);
+  }
+
   vscode.window.setStatusBarMessage("$(bookmark) Contextpoint ready", 3000);
+}
+
+// After backupCorruptState renames the bad file away, the path is clear for
+// a fresh init. Returns true only when nothing unreadable remains in place.
+function backupWorked(root: string): boolean {
+  return !loadStateEx(root).corrupt;
 }
 
 export function deactivate() {}

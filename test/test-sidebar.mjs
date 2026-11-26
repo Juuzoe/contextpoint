@@ -76,11 +76,11 @@ execSync('git commit -m "feat: initial widget scaffold"', {
 });
 
 function seedState(state) {
-  mkdirSync(join(WS, ".checkpoint"), { recursive: true });
-  writeFileSync(join(WS, ".checkpoint/state.json"), JSON.stringify(state, null, 2));
+  mkdirSync(join(WS, ".contextpoint"), { recursive: true });
+  writeFileSync(join(WS, ".contextpoint/state.json"), JSON.stringify(state, null, 2));
 }
 function clearState() {
-  const p = join(WS, ".checkpoint/state.json");
+  const p = join(WS, ".contextpoint/state.json");
   if (existsSync(p)) rmSync(p);
 }
 const stateWithAll = {

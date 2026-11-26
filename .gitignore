@@ -1,5 +1,7 @@
 node_modules/
 dist/
 *.vsix
+.contextpoint/
+# pre-1.0 state folder
 .checkpoint/
 .mcp.json

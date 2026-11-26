@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, saveState, getGitContext } from "../core/index";
+import { loadState, mutateState, getGitContext } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 
 // Rename ONLY updates taskGoal — constraints, notes, failed attempts,
@@ -18,9 +18,12 @@ export async function renameTask(root: string, value?: string): Promise<void> {
   });
   if (!goal || goal === state.taskGoal) return;
 
-  state.taskGoal = goal;
-  state.autoDetected = false;
-  saveState(root, state);
-  writeClaudeMd(root, state, getGitContext(root));
+  // Fresh load inside mutateState — never write back the pre-input snapshot.
+  const updated = mutateState(root, (s) => {
+    s.taskGoal = goal;
+    s.autoDetected = false;
+  });
+  if (!updated) return;
+  writeClaudeMd(root, updated, getGitContext(root));
   vscode.window.showInformationMessage(`Task renamed`);
 }

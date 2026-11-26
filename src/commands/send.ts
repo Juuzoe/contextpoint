@@ -1,11 +1,12 @@
 import * as vscode from "vscode";
-import { loadState, getGitContext, compile } from "../core/index";
+import { loadState, getGitContext, compile, recordSend, formatTokens } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 import { getProvider, chooseProvider } from "./chooseProvider";
 import { openInClaudeCode } from "./openInClaudeCode";
 import { openInClaudeDesktop } from "./openInClaudeDesktop";
 import { openInClaude } from "./openInClaude";
 import { askClaudeApi } from "./askClaude";
+import { collectOpenFiles } from "./openFiles";
 
 // Guards against an impatient double-click firing two sends. On the API path
 // that would be billed twice; on the deep-link paths it opens two chats.
@@ -50,33 +51,41 @@ async function runSend(
   }
 
   const git = getGitContext(root);
-  const openFiles = vscode.workspace.textDocuments
-    .filter((d) => !d.isUntitled && d.uri.scheme === "file")
-    .map((d) => vscode.workspace.asRelativePath(d.uri))
-    .filter((f) => !f.includes("node_modules"))
-    .slice(0, 5);
+  const openFiles = collectOpenFiles();
 
-  const result = compile(state, git, openFiles);
+  const budget = getMaxPromptTokens();
+  const result = compile(state, git, openFiles, { budgetTokens: budget });
   writeClaudeMd(root, state, git);
-  await vscode.env.clipboard.writeText(result.prompt);
+
+  // Honest accounting: the prompt costs promptTokens; the saving is the
+  // context the user did not have to re-explain by hand.
+  const ledger = recordSend(root, result.promptTokens, result.baselineTokens);
 
   // Record stats for the "last send" line in the sidebar.
   setLastSend({
     provider,
+    beforeLines: result.beforeLines,
     afterLines: result.afterLines,
+    reductionPercent: result.reductionPercent,
+    promptTokens: result.promptTokens,
+    savedTotal: ledger.tokensSaved,
     at: new Date().toISOString(),
   });
 
+  const tokenNote = `~${formatTokens(result.promptTokens)} tok`;
+
   if (provider === "code") {
+    // The deep-link helpers write the prompt to the clipboard themselves —
+    // and the API path must NOT touch the clipboard at all.
     const ok = await openInClaudeCode(result.prompt, root);
     if (!ok) {
       await openInClaude(result.prompt);
       vscode.window.showInformationMessage(
-        "Couldn't open Claude Code — opened in browser instead."
+        "Claude Code didn't open, so Contextpoint opened claude.ai in your browser instead."
       );
     } else {
       vscode.window.setStatusBarMessage(
-        `$(rocket) Claude Code opened · prompt copied (${result.afterLines} lines)`,
+        `$(rocket) Claude Code opened · prompt copied (${tokenNote})`,
         4000
       );
     }
@@ -89,11 +98,11 @@ async function runSend(
     if (!ok) {
       await openInClaude(result.prompt);
       vscode.window.showInformationMessage(
-        "Couldn't open Claude app — opened in browser instead."
+        "The Claude app didn't open, so Contextpoint opened claude.ai in your browser instead."
       );
     } else {
       vscode.window.setStatusBarMessage(
-        `$(rocket) Claude app opened · prompt copied (${result.afterLines} lines)`,
+        `$(rocket) Claude app opened · prompt copied (${tokenNote})`,
         4000
       );
     }
@@ -104,7 +113,7 @@ async function runSend(
   if (provider === "browser") {
     await openInClaude(result.prompt);
     vscode.window.setStatusBarMessage(
-      `$(rocket) claude.ai opened · prompt copied (${result.afterLines} lines)`,
+      `$(rocket) claude.ai opened · prompt copied (${tokenNote})`,
       4000
     );
     refresh();
@@ -112,12 +121,26 @@ async function runSend(
   }
 
   // API — reuse the existing inline-response flow so the panel shows the reply.
-  await askClaudeApi(root, context, channel, refresh, result.prompt);
+  await askClaudeApi(root, context, channel, refresh, result.prompt, result.promptTokens);
+}
+
+// Defensive read: unavailable in minimal test hosts.
+function getMaxPromptTokens(): number {
+  try {
+    const v = vscode.workspace.getConfiguration("contextpoint").get<number>("maxPromptTokens", 0);
+    return v && v > 0 ? v : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export interface LastSend {
   provider: string;
+  beforeLines: number;
   afterLines: number;
+  reductionPercent: number;
+  promptTokens: number;
+  savedTotal: number;
   at: string;
 }
 let lastSend: LastSend | null = null;

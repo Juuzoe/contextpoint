@@ -50,8 +50,8 @@ function mkRepo() {
   return ws;
 }
 function writeStateRaw(ws, raw) {
-  mkdirSync(join(ws, ".checkpoint"), { recursive: true });
-  writeFileSync(join(ws, ".checkpoint/state.json"), raw);
+  mkdirSync(join(ws, ".contextpoint"), { recursive: true });
+  writeFileSync(join(ws, ".contextpoint/state.json"), raw);
 }
 const fullState = (over = {}) => JSON.stringify({
   version: 1, taskId: "t", taskGoal: "Task", status: "active",
@@ -117,7 +117,7 @@ console.log("\n[bug3] savePoint should abort when the input box is cancelled (Es
   obs.inputBoxReturn = undefined;          // simulate pressing Escape
   obs.info = [];
   await savePoint(ws);
-  const after = JSON.parse(readFileSync(join(ws, ".checkpoint/state.json"), "utf8"));
+  const after = JSON.parse(readFileSync(join(ws, ".contextpoint/state.json"), "utf8"));
   check(after.checkpoints.length === 0,
     "cancelling adds NO snapshot",
     `snapshot was saved anyway: ${JSON.stringify(after.checkpoints)}`);
@@ -132,7 +132,7 @@ console.log("\n[bug3b] savePoint with an EMPTY string (user hit Enter) should st
   obs.inputBoxReturn = "";                 // user pressed Enter with no text
   obs.info = [];
   await savePoint(ws);
-  const after = JSON.parse(readFileSync(join(ws, ".checkpoint/state.json"), "utf8"));
+  const after = JSON.parse(readFileSync(join(ws, ".contextpoint/state.json"), "utf8"));
   check(after.checkpoints.length === 1, "empty summary still saves a snapshot");
   rmSync(ws, { recursive: true, force: true });
 }
@@ -160,7 +160,7 @@ console.log("\n[bug5] resetSettings should clear the cached API response / send 
   const { resetSettings } = require(join(REPO, "dist/commands/resetSettings.js"));
 
   // simulate a previous API answer + a previous send still cached in memory
-  sendMod.setLastSend({ provider: "api", afterLines: 20, at: new Date().toISOString() });
+  sendMod.setLastSend({ provider: "api", beforeLines: 4000, afterLines: 20, reductionPercent: 99, at: new Date().toISOString() });
   const hadSend = !!sendMod.getLastSend();
 
   const ctx = {
