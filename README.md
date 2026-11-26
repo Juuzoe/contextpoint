@@ -12,7 +12,7 @@ It starts before you type anything. Open a git repo and Contextpoint reads your 
 
 1. Open a project in VS Code and click the Contextpoint icon in the activity bar
 2. Accept the task Contextpoint detected from your last commit, or click it and rename it
-3. Add constraints (rules Claude must not break) and failed attempts (dead ends you already hit)
+3. Add constraints (rules Claude must not break) and failed attempts (dead ends you already hit). Edit or delete any constraint, note, or failed attempt from the sidebar with the pencil and × buttons beside it; delete asks you to confirm first
 4. Press **send** or `Ctrl+Alt+S`
 
 Contextpoint compiles your task, constraints, failed attempts, notes, branch, changed files, and open editors into a short prompt, then hands it to Claude.
@@ -104,13 +104,15 @@ From the panel or `Ctrl+Shift+P`:
 
 State sits in `.contextpoint/state.json` at your project root. Add `.contextpoint/` to `.gitignore`; it's per-machine state.
 
+Contextpoint never creates that file silently. The first time you open a git repo that has commits but no saved state, it asks first: **Create**, **Create and add to .gitignore**, or **Not in this repo**, which stops the question for that workspace.
+
 `CLAUDE.md` lands in the project root too. Commit that one if you want your team to share the context.
 
 ## Development
 
 ```bash
 npm install
-npm test     # 305 assertions across 12 suites
+npm test     # 311 assertions across 13 suites
 npm run build
 ```
 
