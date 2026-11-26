@@ -35,23 +35,6 @@ export function getGitContext(root: string): GitContext {
   return { branch, commit, changedFiles, diffStat };
 }
 
-type AutoContext = {
-  suggestedTask: string;
-  changedFiles: string[];
-  importantFiles: string[];
-  branch: string;
-  commit: string;
-};
-
-export function getAutoContext(root: string): AutoContext {
-  return buildAutoContext(
-    run("git rev-parse --abbrev-ref HEAD", root),
-    run("git rev-parse --short HEAD", root),
-    run("git diff --name-only HEAD", root),
-    run("git log --oneline -3", root)
-  );
-}
-
 function runAsync(cmd: string, cwd: string): Promise<string> {
   return new Promise((resolve) => {
     exec(
@@ -66,6 +49,39 @@ function runAsync(cmd: string, cwd: string): Promise<string> {
       (err, stdout) => resolve(err ? "" : stdout.toString().trim())
     );
   });
+}
+
+export async function getGitContextAsync(root: string): Promise<GitContext> {
+  const [branch, commit, changed, untracked, diffStat] = await Promise.all([
+    runAsync("git rev-parse --abbrev-ref HEAD", root),
+    runAsync("git rev-parse --short HEAD", root),
+    runAsync(CHANGED_CMD, root),
+    runAsync(UNTRACKED_CMD, root),
+    runAsync("git diff --stat HEAD", root),
+  ]);
+  return {
+    branch: branch || "no git",
+    commit: commit || "no commit",
+    changedFiles: buildChangedFiles(changed, untracked),
+    diffStat,
+  };
+}
+
+export type AutoContext = {
+  suggestedTask: string;
+  changedFiles: string[];
+  importantFiles: string[];
+  branch: string;
+  commit: string;
+};
+
+export function getAutoContext(root: string): AutoContext {
+  return buildAutoContext(
+    run("git rev-parse --abbrev-ref HEAD", root),
+    run("git rev-parse --short HEAD", root),
+    run("git diff --name-only HEAD", root),
+    run("git log --oneline -3", root)
+  );
 }
 
 // Same result as getAutoContext, but git runs off the event loop, in parallel.

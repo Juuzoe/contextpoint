@@ -8,6 +8,7 @@
 
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync } from "node:child_process";
@@ -205,7 +206,7 @@ console.log("\n[case] no provider yet but task exists");
 }
 
 // cleanup
-rmSync(WS, { recursive: true, force: true });
+await rm(WS, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);

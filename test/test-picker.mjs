@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import Module from "node:module";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync } from "node:child_process";
@@ -91,7 +92,7 @@ console.log('\n[fix1] "set up claude" button must be clickable');
   // "name a task first" and posts startTask.
   check(/data-cmd="startTask"/.test(btn),
     "no-task button posts startTask (matches its label)");
-  rmSync(ws, { recursive: true, force: true });
+  await rm(ws, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
 console.log('\n[fix1b] task exists, no provider -> "set up claude" clickable');
@@ -102,7 +103,7 @@ console.log('\n[fix1b] task exists, no provider -> "set up claude" clickable');
   console.log("      button: " + btn);
   check(/set up claude/.test(btn), 'label reads "set up claude →"');
   check(!/disabled/.test(btn), "not disabled", "disabled => click never fires");
-  rmSync(ws, { recursive: true, force: true });
+  await rm(ws, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
 console.log("\n[fix1c] the command the button posts is handled by the switch");
