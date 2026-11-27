@@ -43,14 +43,31 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   private _autoSuggest: { value: string; at: number } | null = null;
   private _autoSuggestLoading = false;
 
+  // Shown in the top bar when the workspace has several folders.
+  private folderName: string | undefined;
+  private multiRoot = false;
+
   constructor(
-    private readonly root: string,
+    private root: string | undefined,
     private readonly extensionUri: vscode.Uri
   ) {}
 
+  // Point the sidebar at another folder, or at none.
+  setFolder(root: string | undefined, folderName?: string, multiRoot = false): void {
+    const changed = root !== this.root;
+    this.root = root;
+    this.folderName = folderName;
+    this.multiRoot = multiRoot;
+    if (changed) {
+      this._autoSuggest = null;
+      this.hydrate();
+    }
+    this.refresh();
+  }
+
   // Pull fresh git state off the main thread, then re-render when it lands.
   hydrate(): void {
-    refreshGit(this.root, () => this.refresh());
+    if (this.root) refreshGit(this.root, () => this.refresh());
   }
 
   resolveWebviewView(
@@ -86,18 +103,20 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         case "addConstraint": await vscode.commands.executeCommand("contextpoint.addConstraint", msg.value); break;
         case "addNote":       await vscode.commands.executeCommand("contextpoint.addNote", msg.value); break;
         case "addFailed":     await vscode.commands.executeCommand("contextpoint.addFailed", msg.value); break;
-        case "addNonGoal":    if (msg.value) await addSavedItem(this.root, "nonGoals", msg.value); break;
-        case "addKeyFile":    if (msg.value) await addSavedItem(this.root, "importantFiles", msg.value); break;
+        case "addNonGoal":    if (msg.value && this.root) await addSavedItem(this.root, "nonGoals", msg.value); break;
+        case "addKeyFile":    if (msg.value && this.root) await addSavedItem(this.root, "importantFiles", msg.value); break;
         case "editItem":
-          if (isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string" && msg.value) {
+          if (this.root && isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string" && msg.value) {
             await changeSavedItem(this.root, msg.kind, msg.index, msg.text, msg.value);
           }
           break;
         case "deleteItem":
-          if (isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string") {
+          if (this.root && isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string") {
             await changeSavedItem(this.root, msg.kind, msg.index, msg.text, null);
           }
           break;
+        case "openFolder":    await vscode.commands.executeCommand("vscode.openFolder"); return;
+        case "chooseFolder":  await vscode.commands.executeCommand("contextpoint.chooseFolder"); return;
         case "savePoint":     await vscode.commands.executeCommand("contextpoint.savePoint"); break;
         case "compile":       await vscode.commands.executeCommand("contextpoint.compile"); break;
         case "send":          await vscode.commands.executeCommand("contextpoint.send"); return;
@@ -133,9 +152,10 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private getHtml(webview: vscode.Webview): string {
-    const state = loadState(this.root);
+    const root = this.root;
+    const state = root ? loadState(root) : null;
     // Subprocess-free: branch from .git/HEAD, changed files from the async cache.
-    const git = getCachedGit(this.root);
+    const git = root ? getCachedGit(root) : { branch: "no git", changedFiles: [] as string[] };
     const ask = getLastAsk();
     const askPending = isAskPending();
     const lastSend = getLastSend();
@@ -165,14 +185,16 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       // Compute the git-derived suggestion at most once a minute.
       // Async: render with what we have now, re-render once it lands.
       const stale = !this._autoSuggest || Date.now() - this._autoSuggest.at > 60_000;
-      if (stale && !this._autoSuggestLoading) {
+      if (root && stale && !this._autoSuggestLoading) {
         this._autoSuggestLoading = true;
-        getAutoContextAsync(this.root)
+        getAutoContextAsync(root)
           .then((a) => a.suggestedTask || "")
           .catch(() => "")
           .then((value) => {
-            this._autoSuggest = { value, at: Date.now() };
             this._autoSuggestLoading = false;
+            // A suggestion for a folder no longer in use is dropped.
+            if (this.root !== root) return;
+            this._autoSuggest = { value, at: Date.now() };
             this.render();
           });
       }
@@ -287,7 +309,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       ? `via ${PROVIDER_LABEL[provider]}`
       : "pick a claude provider";
     const noTask = !state;
-    const ledger = loadLedger(this.root);
+    const ledger = root ? loadLedger(root) : { sends: 0, tokensSaved: 0 };
     const lastLine = lastSend
       ? `~${formatTokens(lastSend.promptTokens)} tok sent &middot; ~${formatTokens(ledger.tokensSaved)} tok saved so far &middot; ${esc(
           new Date(lastSend.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -386,6 +408,36 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>`
       : "";
 
+    // ---- Folder: which one is in use, and how to change it ----
+    const folderButton = root && this.multiRoot
+      ? `<button class="folder-btn" data-cmd="chooseFolder" title="Contextpoint is using ${esc(root)}. Click to choose another folder.">folder: ${esc(this.folderName ?? root)} &#9662;</button>`
+      : "";
+
+    // With no folder there is nowhere to keep a task, so say so instead.
+    // The hidden input row stays because the page script expects it.
+    const body = root
+      ? [
+          headerSection,
+          actionsSection,
+          constraintsSection,
+          nonGoalsSection,
+          failedSection,
+          notesSection,
+          keyFilesSection,
+          sendSection,
+          mcpSection,
+          filesSection,
+        ].join("\n")
+      : `
+      <div class="section no-folder">
+        <div class="no-folder-text">No folder is open. Contextpoint keeps your task in the folder you work in, so open one to get started.</div>
+        <button class="mcp-btn" data-cmd="openFolder" title="Open a folder in this window">open folder</button>
+        <div class="inputrow" id="inputrow" style="display:none;">
+          <input class="inlineinput" id="inlineinput" type="text" aria-label="Context entry" />
+          <button class="savebtn" id="savebtn">save</button>
+        </div>
+      </div>`;
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -444,6 +496,26 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       opacity: 1;
       color: var(--vscode-editor-foreground);
       border-color: var(--vscode-editor-foreground);
+    }
+    .folder-btn {
+      margin-right: auto;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      padding: 0 4px;
+      color: var(--vscode-descriptionForeground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .folder-btn:hover { color: var(--vscode-editor-foreground); }
+    .no-folder-text {
+      font-size: 11px;
+      color: var(--vscode-descriptionForeground);
+      margin-bottom: 8px;
     }
 
     /* ---- Header ---- */
@@ -790,18 +862,10 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 </head>
 <body>
   <div class="topbar">
+    ${folderButton}
     <button class="info-btn" data-cmd="showHelp" title="How Contextpoint works" aria-label="How Contextpoint works">i</button>
   </div>
-  ${headerSection}
-  ${actionsSection}
-  ${constraintsSection}
-  ${nonGoalsSection}
-  ${failedSection}
-  ${notesSection}
-  ${keyFilesSection}
-  ${sendSection}
-  ${mcpSection}
-  ${filesSection}
+  ${body}
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();

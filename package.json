@@ -97,6 +97,10 @@
       {
         "command": "contextpoint.connectClaudeCode",
         "title": "Contextpoint: Connect Claude Code (MCP)"
+      },
+      {
+        "command": "contextpoint.chooseFolder",
+        "title": "Contextpoint: Choose Folder"
       }
     ],
     "keybindings": [

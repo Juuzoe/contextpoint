@@ -101,6 +101,9 @@ From the panel or `Ctrl+Shift+P`:
 | `Contextpoint: Set Anthropic API Key` | |
 | `Contextpoint: Reset AI Settings` | |
 | `Contextpoint: How It Works` | |
+| `Contextpoint: Choose Folder` | multi-root workspaces |
+
+Contextpoint needs an open folder. In a multi-root workspace it uses the first folder until you pick another with **Choose Folder**, the status bar item, or the folder name at the top of the panel.
 
 ## Where your data lives
 
