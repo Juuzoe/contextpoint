@@ -70,6 +70,7 @@ async function runSend(
     promptTokens: result.promptTokens,
     savedTotal: ledger.tokensSaved,
     at: new Date().toISOString(),
+    root,
   });
 
   const tokenNote = `~${formatTokens(result.promptTokens)} tok`;
@@ -142,6 +143,8 @@ export interface LastSend {
   promptTokens: number;
   savedTotal: number;
   at: string;
+  // Folder the send was made from, so another folder doesn't show it.
+  root?: string;
 }
 let lastSend: LastSend | null = null;
 export function getLastSend(): LastSend | null { return lastSend; }

@@ -11,6 +11,8 @@ export interface LastAsk {
   outputTokens?: number;
   truncated?: boolean;
   at: string;
+  // Folder the request was sent from, so another folder doesn't show the reply.
+  root?: string;
 }
 
 export const CUT_OFF_NOTICE =
@@ -71,6 +73,7 @@ export async function askClaudeApi(
       outputTokens: result.outputTokens,
       truncated: result.truncated,
       at: new Date().toISOString(),
+      root,
     };
     // Real usage came back — tighten the token estimator with it.
     if (estimatedTokens > 0 && result.inputTokens > 0) {
@@ -88,7 +91,7 @@ export async function askClaudeApi(
     }
     channel.show(true);
   } else {
-    lastAsk = { ok: false, text: result.message, at: new Date().toISOString() };
+    lastAsk = { ok: false, text: result.message, at: new Date().toISOString(), root };
   }
 
   refresh();

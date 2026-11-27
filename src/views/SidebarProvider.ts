@@ -156,9 +156,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const state = root ? loadState(root) : null;
     // Subprocess-free: branch from .git/HEAD, changed files from the async cache.
     const git = root ? getCachedGit(root) : { branch: "no git", changedFiles: [] as string[] };
-    const ask = getLastAsk();
+    // A reply or send from another folder belongs to that folder, not this one.
+    const ownFolder = <T extends { root?: string }>(x: T | null): T | null => (x && (!x.root || x.root === root) ? x : null);
+    const ask = ownFolder(getLastAsk());
     const askPending = isAskPending();
-    const lastSend = getLastSend();
+    const lastSend = ownFolder(getLastSend());
     const nonce = getNonce();
 
     const noGit = git.branch === "no git";
@@ -869,6 +871,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
+    // Saved UI state only applies to the folder it was saved in: an input
+    // opened for one folder must not reappear, prefilled, in another.
+    const FOLDER = ${JSON.stringify(root ?? "").replace(/</g, "\\u003c")};
     const row = document.getElementById('inputrow');
     const input = document.getElementById('inlineinput');
     const saveBtn = document.getElementById('savebtn');
@@ -901,7 +906,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       return key ? document.querySelector(key) : null;
     }
     function saveUiState() {
-      const ui = { focusKey: lastFocusKey, inputFocused };
+      const ui = { folder: FOLDER, focusKey: lastFocusKey, inputFocused };
       if (activeAction) {
         Object.assign(ui, {
           activeAction,
@@ -953,7 +958,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     });
 
     // Restore an in-progress input, then focus, after a re-render.
-    const prev = vscode.getState();
+    const saved = vscode.getState();
+    const prev = saved && saved.folder === FOLDER ? saved : null;
+    if (!prev && saved) vscode.setState(null);
     if (prev) {
       lastFocusKey = prev.focusKey || null;
       const restoreInput = Boolean(prev.activeAction && row);
