@@ -347,5 +347,161 @@ console.log("\n[commit-watcher] fires on a real git commit (cmd.exe pipe regress
   try { rmSync(ws, { recursive: true, force: true }); } catch {}
 }
 
+console.log("\n[commit-watcher] reflog actions: local commits fire, checkouts and pulls do not");
+{
+  const { isLocalCommitEntry, parseReflogLine } = require(join(REPO, "dist/core/git/commitWatcher.js"));
+  for (const m of ["commit: x", "commit (amend): x", "commit (merge): x", "commit (initial): x",
+                   "commit (cherry-pick): x", "commit (rebase): x",
+                   "merge feature: Merge made by the 'ort' strategy.", "cherry-pick: x", "revert: Revert \"x\""]) {
+    check(isLocalCommitEntry(m), "counts as commit: " + m);
+  }
+  for (const m of ["checkout: moving from main to dev", "pull: Fast-forward", "pull origin main: Fast-forward",
+                   "pull: Merge made by the 'ort' strategy.", "pull --rebase (finish): returning to refs/heads/main",
+                   "merge dev: Fast-forward", "reset: moving to HEAD~1", "rebase (finish): returning to refs/heads/main",
+                   "clone: from /tmp/x", "branch: Created from HEAD"]) {
+    check(!isLocalCommitEntry(m), "not a commit: " + m);
+  }
+  const p = parseReflogLine("aaaaaaa1 bbbbbbb2 T <t@t> 1700000000 +0000\tcommit: hi | there");
+  check(p?.newHash === "bbbbbbb2" && p?.message === "commit: hi | there", "reflog line parsed", JSON.stringify(p));
+}
+
+console.log("\n[commit-watcher] real repo: commit/amend/merge vs checkout/switch/pull");
+{
+  const { execSync } = await import("node:child_process");
+  const base = join(tmpdir(), "v2cw2-" + Date.now());
+  const up = join(base, "up"), ws = join(base, "ws");
+  mkdirSync(up, { recursive: true });
+  const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t", GIT_EDITOR: "true", GIT_MERGE_AUTOEDIT: "no" };
+  const gitIn = (cwd) => (cmd) => execSync("git " + cmd, { cwd, stdio: "pipe", env }).toString().trim();
+  const gu = gitIn(up), gw = gitIn(base);
+  gu("init -q"); gu("symbolic-ref HEAD refs/heads/main");
+  writeFileSync(join(up, "a.txt"), "1");
+  gu("add -A"); gu('commit -q -m "seed"');
+  gw("clone -q up ws");
+  const g = gitIn(ws);
+  g("checkout -q -b dev"); writeFileSync(join(ws, "d.txt"), "d"); g("add -A"); g('commit -q -m "dev work"');
+  g("checkout -q -b pick"); writeFileSync(join(ws, "p.txt"), "pick"); g("add -A"); g('commit -q -m "pick me"');
+  g("checkout -q main");
+
+  const { watchCommits } = require(join(REPO, "dist/core/git/commitWatcher.js"));
+  const commits = [];
+  const w = watchCommits(ws, (hash, msg) => commits.push({ hash, msg }));
+  const tick = () => new Promise((r) => setTimeout(r, 3200));
+  const short = (ref = "HEAD") => g("rev-parse --short " + ref);
+
+  // Not commits: checkout, switch, fast-forward merge, fast-forward pull.
+  g("checkout -q dev"); g("switch -q main");
+  g("checkout -q -b ff main"); g("merge -q --ff-only dev"); g("checkout -q main");
+  writeFileSync(join(up, "b.txt"), "theirs"); gu("add -A"); gu('commit -q -m "someone else: upstream change"');
+  g("pull -q --ff-only origin main");
+  await tick();
+  check(commits.length === 0, "checkout/switch/ff-merge/ff-pull record nothing", JSON.stringify(commits));
+
+  // Real local commits: plain, amend, merge commit — one each.
+  writeFileSync(join(ws, "c.txt"), "1"); g("add -A"); g('commit -q -m "local one"');
+  const h1 = short();
+  writeFileSync(join(ws, "c.txt"), "2"); g("add -A"); g('commit -q --amend -m "local one amended"');
+  const h2 = short();
+  g('merge -q --no-ff --no-edit -m "merge dev locally" dev');
+  const h3 = short();
+  await tick();
+  check(commits.length === 3, "commit + amend + local merge fire exactly once each", JSON.stringify(commits));
+  check(commits.map((c) => c.hash).join(",") === [h1, h2, h3].join(","), "each fires with its own hash", JSON.stringify(commits));
+  check(commits[1]?.msg === "local one amended" && commits[2]?.msg === "merge dev locally", "messages come from the commits", JSON.stringify(commits));
+
+  // Cherry-pick that conflicts, resolved and committed by hand: the reflog
+  // says "commit (cherry-pick)" — still exactly one snapshot.
+  writeFileSync(join(ws, "p.txt"), "mine"); g("add -A"); g('commit -q -m "mine"');
+  let conflicted = false;
+  try { g("cherry-pick pick"); } catch { conflicted = true; }
+  writeFileSync(join(ws, "p.txt"), "resolved"); g("add -A"); g("commit -q --no-edit");
+  const h4 = short();
+  await tick();
+  check(conflicted, "cherry-pick conflicted as set up");
+  check(commits.length === 5 && commits[4]?.hash === h4 && commits[4]?.msg === "pick me",
+    "conflict-resolved cherry-pick commit fires once", JSON.stringify(commits.slice(3)));
+
+  // A pull that merges others' work, then a checkout, records nothing more.
+  writeFileSync(join(up, "e.txt"), "theirs2"); gu("add -A"); gu('commit -q -m "someone else: second change"');
+  g("pull -q --no-rebase origin main");
+  g("checkout -q dev");
+  await tick();
+  check(commits.length === 5, "merge pull + checkout add nothing", JSON.stringify(commits.slice(5)));
+  check(!commits.some((c) => c.msg.startsWith("someone else")), "others' commit messages never reported");
+
+  w.dispose();
+  try { rmSync(base, { recursive: true, force: true }); } catch {}
+}
+
+console.log("\n[commit-watcher] unfinished reflog line or unreadable log: no self-recursion, later commits still fire");
+{
+  const { execSync } = await import("node:child_process");
+  const fsMod = require("fs");
+  const ws = join(tmpdir(), "v2cw3-" + Date.now());
+  mkdirSync(ws, { recursive: true });
+  const env = { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" };
+  const g = (cmd) => execSync("git " + cmd, { cwd: ws, stdio: "pipe", env }).toString().trim();
+  g("init -q");
+  writeFileSync(join(ws, "a.txt"), "0"); g("add -A"); g('commit -q -m "seed"');
+  const logPath = join(ws, ".git", "logs", "HEAD");
+  const isLog = (p) => typeof p === "string" && p.replace(/\\/g, "/").endsWith(".git/logs/HEAD");
+
+  // Count reads of the log and catch a stack overflow from the poll callback.
+  const realOpen = fsMod.openSync;
+  let opens = 0, failOpen = false;
+  fsMod.openSync = function (p, ...rest) {
+    if (isLog(p)) {
+      opens++;
+      if (failOpen) { const e = new Error("EBUSY: simulated"); e.code = "EBUSY"; throw e; }
+    }
+    return realOpen.call(this, p, ...rest);
+  };
+  const crashes = [];
+  const onCrash = (e) => crashes.push(String(e));
+  process.on("uncaughtException", onCrash);
+
+  const { watchCommits } = require(join(REPO, "dist/core/git/commitWatcher.js"));
+  const commits = [];
+  const w = watchCommits(ws, (hash, msg) => commits.push({ hash, msg }));
+  const tick = () => new Promise((r) => setTimeout(r, 3200));
+  const short = () => g("rev-parse --short HEAD");
+  const head = () => g("rev-parse HEAD");
+
+  try {
+    // 1. Half-written line (git mid-write): no newline yet.
+    fsMod.appendFileSync(logPath, `${head()} ${"a".repeat(40)} T <t@t> 1700000000 +0000\tcheckout: moving`);
+    opens = 0;
+    await tick();
+    check(crashes.length === 0, "unfinished line: no stack overflow", crashes[0]);
+    check(opens >= 1 && opens <= 4, "unfinished line: log read once per poll, not in a loop", "opens=" + opens);
+    fsMod.appendFileSync(logPath, " from main to main\n");
+    writeFileSync(join(ws, "a.txt"), "1"); g("add -A"); g('commit -q -m "after partial"');
+    const h1 = short();
+    await tick();
+    check(commits.length === 1 && commits[0]?.hash === h1 && commits[0]?.msg === "after partial",
+      "unfinished line: later commit recorded once", JSON.stringify(commits));
+
+    // 2. Log cannot be opened while a commit lands.
+    failOpen = true; opens = 0;
+    writeFileSync(join(ws, "a.txt"), "2"); g("add -A"); g('commit -q -m "while locked"');
+    const h2 = short();
+    await tick();
+    check(crashes.length === 0, "unopenable log: no stack overflow", crashes[0]);
+    check(opens >= 1 && opens <= 4, "unopenable log: one open attempt per poll, not in a loop", "opens=" + opens);
+    check(commits.length === 1, "unopenable log: nothing recorded yet", JSON.stringify(commits));
+    failOpen = false;
+    writeFileSync(join(ws, "a.txt"), "3"); g("add -A"); g('commit -q -m "after unlock"');
+    const h3 = short();
+    await tick();
+    check(commits.map((c) => c.hash).join(",") === [h1, h2, h3].join(","),
+      "unopenable log: checking resumes, missed and later commits recorded once each", JSON.stringify(commits));
+  } finally {
+    w.dispose();
+    fsMod.openSync = realOpen;
+    process.off("uncaughtException", onCrash);
+    try { rmSync(ws, { recursive: true, force: true }); } catch {}
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
