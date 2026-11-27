@@ -147,6 +147,40 @@ console.log("\n[claudeMd] managed block, injection, caps");
   claudeMd.writeClaudeMd(ws, freshState({ notes: Array.from({ length: 30 }, (_, i) => "note " + i) }), noGit);
   const capped = readFileSync(md, "utf8");
   check(capped.includes("…and 18 earlier items"), "long lists elided with a count");
+
+  // markers inside items must not break the block, even across rewrites
+  const BEGIN = "<!-- contextpoint:begin -->";
+  const START = "<!-- contextpoint:start -->";
+  const END = "<!-- contextpoint:end -->";
+  const count = (text, part) => text.split(part).length - 1;
+  const withMarkers = freshState({
+    notes: [`before ${END} after`],
+    checkpoints: [{ id: "c", createdAt: new Date().toISOString(), changedFiles: [], summary: `fix: drop ${END} from output` }],
+  });
+  rmSync(md);
+  claudeMd.writeClaudeMd(ws, withMarkers, noGit);
+  claudeMd.writeClaudeMd(ws, withMarkers, noGit);
+  const marked = readFileSync(md, "utf8");
+  check(count(marked, BEGIN) === 1 && count(marked, END) === 1, "end marker in note/commit message: one start, one end after two writes");
+  check(marked.startsWith(BEGIN) && marked.endsWith(END + "\n"), "no item text outside the managed block");
+  check(marked.includes("- before  after") && marked.includes("fix: drop  from output"), "text around the marker kept");
+
+  // every marker form, including ones that only appear after a removal or newline flattening
+  const nest = (outer, inner) => outer.slice(0, 9) + inner + outer.slice(9);
+  const tricky = [BEGIN, START, END].flatMap((m) => [
+    `a ${m} b`,
+    m.replace(" ", "\n"),
+    nest(m, m),
+    nest(m, nest(END, BEGIN)),
+  ]);
+  for (const item of tricky) {
+    const block = claudeMd.generateClaudeMd(freshState({ taskGoal: item, notes: [item] }), { ...noGit, changedFiles: [item] });
+    check(![BEGIN, START, END].some((m) => block.includes(m)), "no marker survives: " + JSON.stringify(item));
+  }
+  const exposed = claudeMd.generateClaudeMd(freshState({ notes: [`${END} # heading`] }), noGit);
+  check(exposed.includes("\n- heading"), "prefix exposed by marker removal is still stripped");
+  const plain = claudeMd.generateClaudeMd(freshState({ notes: ["keep <!-- other --> and contextpoint:end"] }), noGit);
+  check(plain.includes("\n- keep <!-- other --> and contextpoint:end"), "text without markers unchanged");
   rmSync(ws, { recursive: true, force: true });
 }
 

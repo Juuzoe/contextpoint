@@ -15,6 +15,19 @@ const MAX_LIST = 12;
 const MAX_FILES = 20;
 const MAX_ITEM_CHARS = 300;
 
+// An item containing a marker would end (or start) the managed block early.
+// Repeat until nothing changes: removing one marker can join the text around
+// it into another.
+function stripMarkers(s: string): string {
+  let out = s;
+  let prev: string;
+  do {
+    prev = out;
+    for (const marker of [BEGIN, END, OLD_BEGIN]) out = out.split(marker).join("");
+  } while (out !== prev);
+  return out;
+}
+
 // One item = one bullet line, always. A multi-line note (or one that starts
 // with '#', '- [ ]', '<!--' ...) must not be able to inject headings or
 // instructions outside its bullet — this file is read by an AI every session,
@@ -22,6 +35,7 @@ const MAX_ITEM_CHARS = 300;
 // instructions into all future sessions via add_note.
 function sanitizeItem(s: string): string {
   let out = s.replace(/\r?\n+/g, " ").trim();
+  out = stripMarkers(out);
   out = out.replace(/^[#>\-*\s]+/, "").trim();
   if (out.length > MAX_ITEM_CHARS) out = out.slice(0, MAX_ITEM_CHARS - 1) + "…";
   return out;
