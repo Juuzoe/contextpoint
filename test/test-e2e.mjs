@@ -139,6 +139,7 @@ const core = require(join(REPO, "dist/core/index.js"));
 const { writeClaudeMd } = require(join(REPO, "dist/core/claudeMd.js"));
 const { watchBranch } = require(join(REPO, "dist/core/git/watcher.js"));
 const { ContextpointSidebarProvider } = require(join(REPO, "dist/views/SidebarProvider.js"));
+const { watchState } = require(join(REPO, "dist/core/state/watcher.js"));
 
 function makeCtx(provider, apiKey) {
   const gs = new Map();
@@ -436,6 +437,38 @@ console.log("\n[10] changed files include new (untracked) files, exclude Context
   check(git2.changedFiles.includes("notes.md"), "untracked new file present", JSON.stringify(git2.changedFiles));
   check(!git2.changedFiles.includes("CLAUDE.md"), "CLAUDE.md excluded from changed files");
   check(!git2.changedFiles.some((f) => f.startsWith(".contextpoint")), ".contextpoint/ excluded from changed files");
+  await rm(ws, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+}
+
+// ============================================================
+// FLOW 11 — outside write to state.json → state watcher fires
+// ============================================================
+console.log("\n[11] state.json writes fire the state watcher");
+{
+  const ws = makeRealRepo();               // no .contextpoint/ yet
+  let fired = 0;
+  const w = watchState(ws, () => fired++);
+  const tick = () => new Promise((r) => setTimeout(r, 2600)); // > one poll interval
+  await tick();
+
+  let before = fired;
+  core.initState(ws, "Created outside the sidebar");
+  await tick();
+  check(fired > before, "fires when state.json is created");
+
+  before = fired;
+  core.mutateState(ws, (s) => s.notes.push("saved from the terminal"));
+  await tick();
+  check(fired > before, "fires when state.json is rewritten");
+
+  before = fired;
+  await tick();
+  check(fired === before, "quiet while state.json is unchanged");
+
+  w.dispose();
+  core.mutateState(ws, (s) => s.notes.push("after dispose"));
+  await tick();
+  check(fired === before, "silent after dispose");
   await rm(ws, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 

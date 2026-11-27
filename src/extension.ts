@@ -27,6 +27,7 @@ import {
 } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { watchCommits } from "./core/git/commitWatcher";
+import { watchState } from "./core/state/watcher";
 import { writeClaudeMd } from "./core/claudeMd";
 
 const DECLINED_KEY = "contextpoint.declinedStateFile";
@@ -92,7 +93,10 @@ export async function activate(context: vscode.ExtensionContext) {
     // refresh the git cache so the sidebar reflects work done in terminals.
     vscode.window.onDidChangeWindowState((e) => {
       if (e.focused) provider.hydrate();
-    })
+    }),
+    // MCP writes from the integrated terminal change neither Git nor window
+    // focus. Redraw directly: hydrate() only redraws when Git data differs.
+    watchState(root, () => provider.refresh())
   );
 
   // Keep every .mcp.json ever written alive across extension updates: the
