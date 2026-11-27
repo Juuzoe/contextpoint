@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { loadState, getCachedGit, refreshGit, getAutoContextAsync, loadLedger, formatTokens } from "../core/index";
 import { getLastAsk, isAskPending, clearLastAsk, CUT_OFF_NOTICE } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
-import { changeSavedItem } from "../commands/editItem";
+import { addSavedItem, changeSavedItem } from "../commands/editItem";
 import { isItemKind } from "../core/state/store";
 
 function esc(s: string | null | undefined): string {
@@ -86,6 +86,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         case "addConstraint": await vscode.commands.executeCommand("contextpoint.addConstraint", msg.value); break;
         case "addNote":       await vscode.commands.executeCommand("contextpoint.addNote", msg.value); break;
         case "addFailed":     await vscode.commands.executeCommand("contextpoint.addFailed", msg.value); break;
+        case "addNonGoal":    if (msg.value) await addSavedItem(this.root, "nonGoals", msg.value); break;
+        case "addKeyFile":    if (msg.value) await addSavedItem(this.root, "importantFiles", msg.value); break;
         case "editItem":
           if (isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string" && msg.value) {
             await changeSavedItem(this.root, msg.kind, msg.index, msg.text, msg.value);
@@ -197,6 +199,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           <button class="chip" data-action="addConstraint" data-ph="constraint: don't ..." title="A rule Claude must not violate">+ constraint</button>
           <button class="chip" data-action="addFailed"     data-ph="what already failed?" title="A dead end you already hit. Claude won't suggest it again.">+ failed</button>
           <button class="chip" data-action="addNote"       data-ph="note"                 title="Reference info about the codebase or task">+ note</button>
+          <button class="chip" data-action="addNonGoal"    data-ph="out of scope: ..."    title="Something this task should not do">+ non-goal</button>
+          <button class="chip" data-action="addKeyFile"    data-ph="path/to/file"         title="A file that matters for this task">+ key file</button>
         </div>
         <button class="chip checkpoint full" data-cmd="savePoint" title="Snapshot current progress with branch, commit, and a summary">&#9673; save snapshot</button>
         <div class="inputrow" id="inputrow" style="display:none;">
@@ -231,6 +235,28 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             <span class="badge">${state.constraints.length}</span>
           </div>
           ${state.constraints.map((c, i) => itemRow("constraints", "constraint", c, i)).join("")}
+        </div>`
+      : "";
+
+    const nonGoalsSection = state && state.nonGoals.length
+      ? `
+        <div class="section">
+          <div class="label-row">
+            <span class="label">non-goals</span>
+            <span class="badge">${state.nonGoals.length}</span>
+          </div>
+          ${state.nonGoals.map((n, i) => itemRow("nonGoals", "nongoal", n, i)).join("")}
+        </div>`
+      : "";
+
+    const keyFilesSection = state && state.importantFiles.length
+      ? `
+        <div class="section">
+          <div class="label-row">
+            <span class="label">key files</span>
+            <span class="badge">${state.importantFiles.length}</span>
+          </div>
+          ${state.importantFiles.map((f, i) => itemRow("importantFiles", "keyfile", f, i)).join("")}
         </div>`
       : "";
 
@@ -601,6 +627,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     .constraint { border-color: #4FC3F7; }
     .failed { border-color: #FFB74D; }
     .note { border-color: #888; }
+    .nongoal { border-color: #BA68C8; }
+    .keyfile { border-color: #81C784; }
 
     /* ---- SEND: the star ---- */
     .send-btn {
@@ -767,8 +795,10 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   ${headerSection}
   ${actionsSection}
   ${constraintsSection}
+  ${nonGoalsSection}
   ${failedSection}
   ${notesSection}
+  ${keyFilesSection}
   ${sendSection}
   ${mcpSection}
   ${filesSection}

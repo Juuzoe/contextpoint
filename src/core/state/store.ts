@@ -127,10 +127,35 @@ export function saveState(root: string, state: CheckpointState): void {
   }
 }
 
-export type ItemKind = "constraints" | "notes" | "failedAttempts";
+export type ItemKind = "constraints" | "notes" | "failedAttempts" | "nonGoals" | "importantFiles";
 
 export function isItemKind(k: unknown): k is ItemKind {
-  return k === "constraints" || k === "notes" || k === "failedAttempts";
+  return (
+    k === "constraints" ||
+    k === "notes" ||
+    k === "failedAttempts" ||
+    k === "nonGoals" ||
+    k === "importantFiles"
+  );
+}
+
+// Same cap and path form the MCP add_important_file tool uses.
+const MAX_IMPORTANT_FILES = 10;
+
+function cleanItem(kind: ItemKind, text: string): string {
+  const trimmed = text.trim();
+  return kind === "importantFiles" ? trimmed.replace(/\\/g, "/") : trimmed;
+}
+
+// Append one item. Returns false when the text is empty or already present.
+export function addItem(state: CheckpointState, kind: ItemKind, text: string): boolean {
+  const value = cleanItem(kind, text);
+  if (!value || state[kind].includes(value)) return false;
+  state[kind].push(value);
+  if (kind === "importantFiles" && state.importantFiles.length > MAX_IMPORTANT_FILES) {
+    state.importantFiles = state.importantFiles.slice(-MAX_IMPORTANT_FILES);
+  }
+  return true;
 }
 
 // Items are plain strings, so identity is (index, text). The sidebar can be
@@ -158,7 +183,7 @@ export function changeItem(
     list.splice(i, 1);
     return true;
   }
-  const trimmed = newText.trim();
+  const trimmed = cleanItem(kind, newText);
   if (!trimmed) return false;
   list[i] = trimmed;
   return true;

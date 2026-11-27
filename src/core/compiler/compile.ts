@@ -10,6 +10,7 @@ function buildBaseline(state: CheckpointState, git: GitContext): string {
     `Branch: ${git.branch ?? "unknown"}`,
     state.constraints.map((c) => `Constraint: ${c}`).join("\n"),
     state.nonGoals.map((n) => `Non-goal: ${n}`).join("\n"),
+    state.importantFiles.map((f) => `Key file: ${f}`).join("\n"),
     state.notes.map((n) => `Note: ${n}`).join("\n"),
     state.failedAttempts.map((f) => `Failed: ${f}`).join("\n"),
     git.changedFiles.map((f) => `File: ${f}`).join("\n"),
@@ -71,6 +72,11 @@ function buildPrompt(
     if (state.nonGoals.length) {
       blocks.push(`## non-goals\n${state.nonGoals.map((n) => `- ${n}`).join("\n")}`);
       included.push("non-goals");
+    }
+
+    if (state.importantFiles.length) {
+      blocks.push(`## key files\n${state.importantFiles.map((f) => `- ${f}`).join("\n")}`);
+      included.push("key files");
     }
 
     const files = capList(git.changedFiles, caps.files);
