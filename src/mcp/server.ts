@@ -6,7 +6,15 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { loadState, saveState, initState, mutateState, getStatePath } from "../core/state/store";
+import {
+  loadState,
+  saveState,
+  initState,
+  mutateState,
+  getStatePath,
+  archiveForNewTask,
+  ArchiveResult,
+} from "../core/state/store";
 import { getGitContext, getAutoContext, getDiffSince } from "../core/git/context";
 import { compile } from "../core/compiler/compile";
 import { writeClaudeMd } from "../core/claudeMd";
@@ -52,7 +60,7 @@ const TOOLS = [
   {
     name: "start_task",
     description:
-      "Start (or replace) the Contextpoint task for this project. Use when there is no context yet, or the user asks to switch tasks.",
+      "Start (or replace) the Contextpoint task for this project. Use when there is no context yet, or the user asks to switch tasks. Any existing task is archived to .contextpoint/archive/ first.",
     inputSchema: {
       type: "object",
       properties: {
@@ -323,12 +331,28 @@ export function createServer(): Server {
         case "start_task": {
           const goal = String(a.goal ?? "").trim();
           if (!goal) return errText("Missing 'goal'");
-          const state = initState(root, goal);
           const auto = getAutoContext(root);
+          // Keep the old task (or a damaged file) recoverable. If that fails,
+          // state.json is left as it was and no new task starts.
+          let archived: ArchiveResult;
+          try {
+            archived = archiveForNewTask(root);
+          } catch (e) {
+            return errText(
+              `Could not back up the existing state.json, so no new task was started and the file was left unchanged: ${e instanceof Error ? e.message : String(e)}`
+            );
+          }
+          const state = initState(root, goal);
           state.importantFiles = auto.importantFiles;
           saveState(root, state);
           writeClaudeMd(root, state, getGitContext(root));
-          return text(`Task started: ${goal}`);
+          const note =
+            archived.kind === "archived"
+              ? ` Previous task "${archived.state.taskGoal}" (${archived.state.status}) archived to ${archived.path}.`
+              : archived.kind === "backedUp"
+                ? ` The old state.json could not be read; its original contents were backed up to ${archived.path}.`
+                : "";
+          return text(`Task started: ${goal}${note}`);
         }
 
         case "complete_task": {

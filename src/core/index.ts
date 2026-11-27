@@ -1,4 +1,4 @@
-export { initState, loadState, loadStateEx, backupCorruptState, saveState, mutateState } from "./state/store";
+export { initState, loadState, loadStateEx, backupCorruptState, archiveForNewTask, saveState, mutateState } from "./state/store";
 export { getGitContext, getAutoContext, getGitContextAsync, getAutoContextAsync, getDiffSince } from "./git/context";
 export { getCachedGit, refreshGit, readBranchFast } from "./git/cache";
 export { compile } from "./compiler/compile";

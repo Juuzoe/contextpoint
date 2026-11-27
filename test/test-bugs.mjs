@@ -189,5 +189,90 @@ console.log("\n[bug6] loadState missing file returns null (baseline sanity)");
   rmSync(ws, { recursive: true, force: true });
 }
 
+// ============ BUG 7: startTask replaces old tasks / damaged files silently ============
+console.log("\n[bug7] startTask archives any old task and backs up a damaged state.json");
+{
+  const { readdirSync } = await import("node:fs");
+  const statePath = (ws) => join(ws, ".contextpoint/state.json");
+  const archives = (ws) => {
+    const dir = join(ws, ".contextpoint/archive");
+    return existsSync(dir) ? readdirSync(dir).map((f) => join(dir, f)) : [];
+  };
+
+  for (const status of ["paused", "done", "active"]) {
+    const ws = mkRepo();
+    const old = fullState({
+      taskId: "task_old", taskGoal: "Old " + status, status,
+      constraints: ["Keep the API"],
+      checkpoints: [{ id: "cp_1", createdAt: new Date().toISOString(), changedFiles: [], summary: "half way" }],
+    });
+    writeStateRaw(ws, old);
+    obs.inputBoxReturn = "Next task";
+    const prevWarn = vscodeMock.window.showWarningMessage;
+    vscodeMock.window.showWarningMessage = async () => "Replace";
+    await startTask(ws);
+    vscodeMock.window.showWarningMessage = prevWarn;
+
+    const list = archives(ws);
+    check(list.length === 1, `${status} task archived before replacing`, "archives: " + JSON.stringify(list));
+    if (list.length === 1) {
+      check(readFileSync(list[0], "utf8") === old, `${status} archive holds the original file`);
+      const back = JSON.parse(readFileSync(list[0], "utf8"));
+      check(back.constraints[0] === "Keep the API" && back.checkpoints[0].summary === "half way",
+        `${status} constraints and snapshots recoverable`);
+    }
+    check(loadState(ws)?.taskGoal === "Next task", `new task started after archiving ${status}`);
+    rmSync(ws, { recursive: true, force: true });
+  }
+
+  // Damaged file: copied with original bytes, then replaced.
+  {
+    const ws = mkRepo();
+    const damaged = "{ not json ]] keep me";
+    writeStateRaw(ws, damaged);
+    obs.inputBoxReturn = "After damage";
+    await startTask(ws);
+    const backups = readdirSync(join(ws, ".contextpoint")).filter((f) => f.startsWith("state.json.corrupt-"));
+    check(backups.length === 1, "damaged state.json backed up");
+    if (backups.length === 1) {
+      check(readFileSync(join(ws, ".contextpoint", backups[0]), "utf8") === damaged, "backup has the original contents");
+    }
+    check(loadState(ws)?.taskGoal === "After damage", "new task started after backup");
+    rmSync(ws, { recursive: true, force: true });
+  }
+
+  // Backup of a damaged file fails -> file untouched, no task, error shown.
+  {
+    const ws = mkRepo();
+    const damaged = "{ broken";
+    writeStateRaw(ws, damaged);
+    const realNow = Date.now;
+    const fixed = realNow();
+    Date.now = () => fixed;
+    mkdirSync(statePath(ws) + ".corrupt-" + fixed);   // occupies the backup name
+    obs.inputBoxReturn = "Should not start";
+    obs.err = [];
+    try { await startTask(ws); } finally { Date.now = realNow; }
+    check(readFileSync(statePath(ws), "utf8") === damaged, "failed backup leaves damaged file unchanged");
+    check(obs.err.length === 1, "failed backup reports an error", JSON.stringify(obs.err));
+    check(!existsSync(join(ws, "CLAUDE.md")), "failed backup starts no task");
+    rmSync(ws, { recursive: true, force: true });
+  }
+
+  // Archive of a valid task fails -> file untouched, no task, error shown.
+  {
+    const ws = mkRepo();
+    const old = fullState({ taskGoal: "Keep me", status: "paused" });
+    writeStateRaw(ws, old);
+    writeFileSync(join(ws, ".contextpoint/archive"), "not a folder");
+    obs.inputBoxReturn = "Should not start";
+    obs.err = [];
+    await startTask(ws);
+    check(readFileSync(statePath(ws), "utf8") === old, "failed archive leaves state.json unchanged");
+    check(obs.err.length === 1, "failed archive reports an error", JSON.stringify(obs.err));
+    rmSync(ws, { recursive: true, force: true });
+  }
+}
+
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);
 process.exit(fail ? 1 : 0);

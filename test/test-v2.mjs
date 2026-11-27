@@ -305,13 +305,67 @@ console.log("\n[mcp] expanded server: tools, fingerprint, walk-up, isError");
   child2.kill();
 
   // start_task + complete_task lifecycle
+  const before = readFileSync(join(ws, ".contextpoint/state.json"), "utf8");
   const started = await tool("start_task", { goal: "Brand new task" });
   check(textOf(started).includes("Brand new task"), "start_task works via MCP");
+  {
+    const dir = join(ws, ".contextpoint/archive");
+    const files = existsSync(dir) ? readdirSync(dir) : [];
+    check(files.length === 1, "start_task archived the previous task");
+    if (files.length === 1) {
+      const raw = readFileSync(join(dir, files[0]), "utf8");
+      check(raw === before, "archive holds the previous state.json byte for byte");
+      const old = JSON.parse(raw);
+      check(old.taskGoal === "McpTask" && old.constraints.includes("Never break the API contract"),
+        "previous task and its constraints recoverable from the archive");
+    }
+  }
   const done = await tool("complete_task", { summary: "shipped it" });
   check(textOf(done).includes("shipped it"), "complete_task records final checkpoint");
   const st3 = JSON.parse(textOf(await tool("get_state", {})));
   check(st3.status === "done", "status flipped to done");
   check(st3.checkpoints.at(-1).summary.includes("shipped it"), "final checkpoint saved");
+
+  // A done task with snapshots is archived too, and stays recoverable.
+  {
+    const dir = join(ws, ".contextpoint/archive");
+    await tool("add_constraint", { constraint: "Done-task rule" });
+    const doneRaw = readFileSync(join(ws, ".contextpoint/state.json"), "utf8");
+    const r = await tool("start_task", { goal: "Third task" });
+    check(!r.isError && textOf(r).includes("archived"), "start_task reports where the done task went");
+    const hit = readdirSync(dir).map((f) => readFileSync(join(dir, f), "utf8")).find((s) => s === doneRaw);
+    check(!!hit, "done task archived byte for byte");
+    if (hit) {
+      const old = JSON.parse(hit);
+      check(old.status === "done" && old.constraints.includes("Done-task rule") &&
+        old.checkpoints.some((c) => c.summary.includes("shipped it")),
+        "done task's constraints and snapshots recoverable");
+    }
+  }
+
+  // Damaged state.json: original bytes backed up before overwrite.
+  {
+    const damaged = "{ damaged json ]] keep";
+    writeFileSync(join(ws, ".contextpoint/state.json"), damaged);
+    const r = await tool("start_task", { goal: "After damage" });
+    check(!r.isError, "start_task over a damaged file succeeds once backed up");
+    const backups = readdirSync(join(ws, ".contextpoint")).filter((f) => f.startsWith("state.json.corrupt-"));
+    check(backups.length === 1 && readFileSync(join(ws, ".contextpoint", backups[0]), "utf8") === damaged,
+      "damaged state.json backed up with its original contents");
+    check(JSON.parse(readFileSync(join(ws, ".contextpoint/state.json"), "utf8")).taskGoal === "After damage",
+      "new task written after the backup");
+  }
+
+  // Archive fails -> isError, state.json unchanged, no new task.
+  {
+    rmSync(join(ws, ".contextpoint/archive"), { recursive: true, force: true });
+    writeFileSync(join(ws, ".contextpoint/archive"), "blocks the archive folder");
+    const keep = readFileSync(join(ws, ".contextpoint/state.json"), "utf8");
+    const r = await tool("start_task", { goal: "Must not start" });
+    check(r.isError === true, "failed archive returns an error");
+    check(readFileSync(join(ws, ".contextpoint/state.json"), "utf8") === keep, "failed archive leaves state.json unchanged");
+    rmSync(join(ws, ".contextpoint/archive"), { force: true });
+  }
 
   child.kill();
   // Windows: the killed children may briefly keep the cwd handle open —

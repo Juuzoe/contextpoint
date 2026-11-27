@@ -4,6 +4,7 @@ import { CheckpointState, SavedCheckpoint } from "./types";
 
 const DIR = ".contextpoint";
 const STATE_FILE = "state.json";
+const ARCHIVE_DIR = "archive";
 
 // state.json and CLAUDE.md grow forever without a cap; the last 25 snapshots
 // are more history than any resume needs.
@@ -97,6 +98,55 @@ export function backupCorruptState(root: string): string | null {
   } catch {
     return null;
   }
+}
+
+export type ArchiveResult =
+  | { kind: "none" }
+  | { kind: "archived"; path: string; state: CheckpointState }
+  | { kind: "backedUp"; path: string };
+
+// Call right before a new task replaces state.json. Copies the current file,
+// byte for byte, somewhere safe: a readable task (any status, with all its
+// constraints and snapshots) goes to .contextpoint/archive/, a damaged file
+// to state.json.corrupt-<time>. state.json itself is never touched here, so
+// if this throws the caller must stop and the old file stays as it was.
+export function archiveForNewTask(root: string): ArchiveResult {
+  const p = getStatePath(root);
+  if (!fs.existsSync(p)) return { kind: "none" };
+
+  const original = fs.readFileSync(p);
+  const { state, corrupt } = loadStateEx(root);
+  const stamp = Date.now();
+  let dest: string;
+  if (corrupt || !state) {
+    dest = `${p}.corrupt-${stamp}`;
+  } else {
+    const dir = path.join(root, DIR, ARCHIVE_DIR);
+    fs.mkdirSync(dir, { recursive: true });
+    const id = state.taskId.replace(/[^A-Za-z0-9_-]/g, "_") || "task";
+    dest = path.join(dir, `${id}-${stamp}.json`);
+  }
+
+  // "wx": never overwrite an earlier backup that happens to share the name.
+  const fd = fs.openSync(dest, "wx");
+  try {
+    try {
+      fs.writeSync(fd, original);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (!fs.readFileSync(dest).equals(original)) {
+      throw new Error(`backup at ${dest} does not match state.json`);
+    }
+  } catch (e) {
+    try { fs.unlinkSync(dest); } catch { /* best effort */ }
+    throw e;
+  }
+
+  return corrupt || !state
+    ? { kind: "backedUp", path: dest }
+    : { kind: "archived", path: dest, state };
 }
 
 // Write to a sibling temp file, fsync, and rename over the target. rename(2)
