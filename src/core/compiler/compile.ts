@@ -36,6 +36,14 @@ function capList(items: string[], cap: number): string[] {
   return [...items.slice(0, cap), `…and ${items.length - cap} more (ask if needed)`];
 }
 
+// The prompt can be read anywhere, so the time is given in UTC and says so.
+// A timestamp that doesn't parse (hand-edited state) is passed through as is.
+function utcStamp(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
 function buildPrompt(
   state: CheckpointState,
   git: GitContext,
@@ -53,10 +61,17 @@ function buildPrompt(
     included.push("task");
 
     const lastCp = state.checkpoints.at(-1);
+    // One line only: a multi-line summary must not start new prompt sections.
+    const snapshot = [
+      lastCp?.createdAt ? utcStamp(lastCp.createdAt) : "",
+      lastCp?.summary.replace(/[\r\n]+/g, " ").trim(),
+    ]
+      .filter(Boolean)
+      .join(" — ");
     const meta = [
       git.branch ? `- branch: ${git.branch}` : null,
       git.commit ? `- commit: ${git.commit}` : null,
-      lastCp?.createdAt ? `- last checkpoint: ${String(lastCp.createdAt).slice(11, 16)}` : null,
+      snapshot ? `- last checkpoint: ${snapshot}` : null,
     ].filter(Boolean);
 
     if (meta.length) {

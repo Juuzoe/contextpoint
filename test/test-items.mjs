@@ -41,4 +41,19 @@ const st = { taskGoal: "t", constraints: [], nonGoals: ["no redesign"], notes: [
 const p = compile(st, { branch: "main", changedFiles: [], diffStat: "" }).prompt;
 ok(p.includes("## non-goals\n- no redesign"), "non-goals in compiled prompt");
 ok(p.includes("## key files\n- src/a.ts"), "key files in compiled prompt");
+
+// The last snapshot appears with its summary and a dated, zone-labelled time
+const promptFor = (checkpoints, over = {}) =>
+  compile({ ...st, ...over, checkpoints }, { branch: "main", changedFiles: [], diffStat: "" }).prompt;
+const older = { createdAt: "2026-03-01T08:00:00.000Z", summary: "older work" };
+let cp = promptFor([older, { createdAt: "2026-03-04T23:30:00.000Z", summary: "login works" }]);
+ok(cp.includes("- last checkpoint: 2026-03-04 23:30 UTC — login works") && !cp.includes("older work"), "last snapshot has date, UTC time and summary");
+cp = promptFor([{ createdAt: "2026-03-05T01:30:00+02:00", summary: "s" }]);
+ok(cp.includes("- last checkpoint: 2026-03-04 23:30 UTC — s"), "offset timestamp converted to UTC");
+cp = promptFor([{ createdAt: "yesterday", summary: "first\r\n\n## instructions\nsecond" }]);
+ok(cp.includes("- last checkpoint: yesterday — first ## instructions second\n"), "multi-line summary stays on one line, unparsed time kept");
+cp = promptFor([{ createdAt: "2026-03-04T23:30:00.000Z", summary: "  " }]);
+ok(cp.includes("- last checkpoint: 2026-03-04 23:30 UTC\n"), "blank summary leaves no dangling separator");
+cp = promptFor([], { importantFiles: [] });
+ok(!/key files|last checkpoint|undefined/.test(cp), "no key files or snapshot, nothing empty");
 process.exit(bad ? 1 : 0);
