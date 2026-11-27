@@ -9,8 +9,12 @@ export interface LastAsk {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
+  truncated?: boolean;
   at: string;
 }
+
+export const CUT_OFF_NOTICE =
+  "Reply cut off: it reached the output token limit, so this answer is incomplete.";
 
 let lastAsk: LastAsk | null = null;
 let pending = false;
@@ -47,6 +51,7 @@ export async function askClaudeApi(
   let result;
   try {
     result = await callClaude(prompt, apiKey, {
+      model: getModel(),
       system:
         "You are assisting an engineer inside their editor. The user has compiled the context above using Contextpoint. Be concise, technical, and direct. Skip preamble.",
     });
@@ -64,6 +69,7 @@ export async function askClaudeApi(
       model: result.model,
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
+      truncated: result.truncated,
       at: new Date().toISOString(),
     };
     // Real usage came back — tighten the token estimator with it.
@@ -75,10 +81,25 @@ export async function askClaudeApi(
     channel.appendLine(`# tokens: ${result.inputTokens} in / ${result.outputTokens} out`);
     channel.appendLine("");
     channel.appendLine(result.text);
+    // At the end, where the answer breaks off.
+    if (result.truncated) {
+      channel.appendLine("");
+      channel.appendLine(`# ${CUT_OFF_NOTICE}`);
+    }
     channel.show(true);
   } else {
     lastAsk = { ok: false, text: result.message, at: new Date().toISOString() };
   }
 
   refresh();
+}
+
+// Read on every request, so a changed setting applies to the next one.
+// Defensive read: unavailable in minimal test hosts.
+function getModel(): string | undefined {
+  try {
+    return vscode.workspace.getConfiguration("contextpoint").get<string>("model");
+  } catch {
+    return undefined;
+  }
 }

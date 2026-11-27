@@ -141,6 +141,46 @@ check(md.includes("another task"), "CLAUDE.md has task");
 check(md.includes("## Constraints"), "CLAUDE.md has constraints section");
 check(md.includes("- A") && md.includes("- B"), "CLAUDE.md lists all constraints");
 
+console.log("\n[flow] provider=api, model setting + cut-off replies");
+const { ContextpointSidebarProvider } = require(join(REPO, "dist/views/SidebarProvider.js"));
+const { getLastAsk } = require(join(REPO, "dist/commands/askClaude.js"));
+const settings = {};
+vscodeMock.workspace.getConfiguration = () => ({ get: (k, d) => settings[k] ?? d });
+let reply, sentBody;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (_url, init) => {
+  sentBody = JSON.parse(init.body);
+  return new Response(JSON.stringify(reply), { status: 200 });
+};
+const output = [];
+const apiChannel = { clear: () => { output.length = 0; }, appendLine: (l) => output.push(l), show: () => {} };
+const sidebar = new ContextpointSidebarProvider(WS, URI.parse(REPO));
+sidebar.aiProvider = "api";
+const askApi = async (stopReason, content = [{ type: "text", text: "partial answer" }]) => {
+  reply = { content, stop_reason: stopReason };
+  await send(WS, mockContext("api", "test-key"), apiChannel, refresh);
+  return sidebar["getHtml"]({ cspSource: "self" });
+};
+const noticed = (s) => s.includes("Reply cut off");
+
+let html = await askApi("max_tokens");
+check(sentBody.model === "claude-sonnet-5", "unset model falls back to the default");
+check(noticed(html), "max_tokens: sidebar shows the cut-off notice");
+check(noticed(output.join("\n")), "max_tokens: output channel shows the cut-off notice");
+
+settings.model = "claude-test-model";
+html = await askApi("end_turn");
+check(sentBody.model === "claude-test-model", "changed model applies to the next request");
+check(!noticed(html) && !noticed(output.join("\n")), "complete reply: no cut-off notice");
+
+settings.model = "  ";
+await askApi("end_turn");
+check(sentBody.model === "claude-sonnet-5", "blank model falls back to the default");
+
+await askApi("max_tokens", []);
+check(getLastAsk().text.includes("cut off"), "max_tokens with no text: error says it was cut off");
+globalThis.fetch = realFetch;
+
 rmSync(WS, { recursive: true, force: true });
 console.log(`\n=== ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);

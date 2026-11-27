@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { loadState, getCachedGit, refreshGit, getAutoContextAsync, loadLedger, formatTokens } from "../core/index";
-import { getLastAsk, isAskPending, clearLastAsk } from "../commands/askClaude";
+import { getLastAsk, isAskPending, clearLastAsk, CUT_OFF_NOTICE } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
 import { changeSavedItem } from "../commands/editItem";
 import { isItemKind } from "../core/state/store";
@@ -300,13 +300,17 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             ? `${esc(ask.model ?? "")}  &middot;  ${ask.inputTokens ?? 0}/${ask.outputTokens ?? 0} tok`
             : "error";
           const cls = ask.ok ? "resp" : "resp err";
+          // Above the text: the reply box scrolls, so a footer could be missed.
+          const cutOff = ask.truncated
+            ? `<div class="resp-cutoff" role="status">${esc(CUT_OFF_NOTICE)}</div>`
+            : "";
           return `
             <div class="${cls}">
               <div class="resp-head">
                 <span class="resp-meta">${meta}</span>
                 <button class="dismiss" data-cmd="clearAsk">dismiss</button>
               </div>
-              ${esc(ask.text)}
+              ${cutOff}${esc(ask.text)}
             </div>`;
         })()
       : "";
@@ -694,6 +698,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       color: var(--vscode-descriptionForeground);
     }
     .resp-meta { opacity: 0.7; }
+    .resp-cutoff {
+      margin-bottom: 6px;
+      padding: 4px 6px;
+      border: 1px solid var(--vscode-editorWarning-foreground, #FFB74D);
+      color: var(--vscode-editorWarning-foreground, #FFB74D);
+      font-weight: 600;
+    }
     .dismiss {
       background: transparent;
       border: none;

@@ -18,6 +18,8 @@ export type ClaudeResult = {
   model: string;
   inputTokens: number;
   outputTokens: number;
+  // True when the reply stopped at the max_tokens cap, so `text` is incomplete.
+  truncated: boolean;
 };
 
 export type ClaudeError = {
@@ -35,7 +37,8 @@ export async function callClaude(
     return { ok: false, kind: "no-key", message: "No Anthropic API key set. Run 'Contextpoint: Set API Key'." };
   }
 
-  const model = opts.model ?? DEFAULT_MODEL;
+  // A blank setting means "use the default", not an empty model ID.
+  const model = opts.model?.trim() || DEFAULT_MODEL;
   const body = {
     model,
     max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -89,8 +92,13 @@ export async function callClaude(
     ? data.content.filter((c: any) => c?.type === "text").map((c: any) => c.text).join("\n")
     : "";
 
+  const truncated = data?.stop_reason === "max_tokens";
+
   if (!text) {
-    return { ok: false, kind: "empty", message: "Claude returned no text content." };
+    const message = truncated
+      ? "Claude's reply was cut off at the output token limit before it returned any text."
+      : "Claude returned no text content.";
+    return { ok: false, kind: "empty", message };
   }
 
   return {
@@ -99,5 +107,6 @@ export async function callClaude(
     model: data?.model ?? model,
     inputTokens: data?.usage?.input_tokens ?? 0,
     outputTokens: data?.usage?.output_tokens ?? 0,
+    truncated,
   };
 }

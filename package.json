@@ -127,6 +127,11 @@
     "configuration": {
       "title": "Contextpoint",
       "properties": {
+        "contextpoint.model": {
+          "type": "string",
+          "default": "claude-sonnet-5",
+          "markdownDescription": "Anthropic model ID for replies on the **Anthropic API** path. A change applies to your next request. Leave blank to use the default. Claude Code, the Claude app, and claude.ai choose their own model."
+        },
         "contextpoint.maxPromptTokens": {
           "type": "number",
           "default": 0,
