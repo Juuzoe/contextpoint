@@ -56,7 +56,12 @@ Contextpoint is not on npm, so an `npx contextpoint` entry in `.mcp.json` fails.
 
 ## Token accounting
 
-Each compile shows an estimated token count. The sidebar keeps a per-project ledger: tokens sent, and tokens you skipped re-typing because the context was already saved. On the API path, real usage numbers from Anthropic calibrate the estimator.
+Each compile shows an estimated token count. Contextpoint has no tokenizer, so every token figure is a character-count estimate, not a billing number. Real usage from the API is shown with each reply but is not used to adjust the estimates.
+
+The sidebar keeps a per-project ledger of delivered sends only. A send counts once the prompt reaches Claude Code, the Claude app, or claude.ai, or once the Anthropic API answers. A missing API key or a failed request adds nothing. The ledger tracks two figures:
+
+- **Sent**: the estimated tokens in the compiled prompts.
+- **Trimmed vs. full context**: the estimated tokens the compact prompt avoided compared with pasting the same context in full (task, branch, constraints, non-goals, key files, notes, failed attempts, changed files, diff stat). This is the full-context estimate minus the prompt estimate, and it is never below zero. When the prompt is no smaller than the full context, it adds nothing. Older versions of Contextpoint counted each send's whole context as saved. That total isn't a real saving, so a ledger from an older version starts this figure again from zero.
 
 Lockfiles and build output (`package-lock.json`, `dist/`, minified bundles) collapse into a single line in the changed-files list. This keeps a model from spending 20k tokens reading a lockfile it never needed.
 

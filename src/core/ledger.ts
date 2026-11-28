@@ -1,6 +1,6 @@
 // Per-project token ledger: how much context Contextpoint shipped and how
-// much re-explaining it saved. Estimates only (see core/tokens.ts) — but
-// calibrated against real API usage whenever the API path reports it.
+// many tokens the compact prompt avoided. Estimates only (see core/tokens.ts);
+// nothing here is a billing number.
 import * as fs from "fs";
 import * as path from "path";
 
@@ -11,14 +11,23 @@ export type Ledger = {
   sends: number;
   // Estimated tokens actually shipped in compiled prompts.
   tokensSent: number;
-  // Estimated tokens the user did NOT have to re-paste/re-type: the state
-  // content that would otherwise be re-explained on every fresh session.
+  // Estimated tokens the compact prompt avoided compared with pasting the
+  // same context in full (baseline minus prompt, never negative). Only
+  // delivered sends count.
   tokensSaved: number;
-  // Running ratio of real/estimated from API responses; 1.0 until observed.
-  calibration: number;
+  // How tokensSaved is measured. Ledgers without it (or older) added the
+  // whole baseline per send, so their tokensSaved is reset on load.
+  savingsVersion: number;
 };
 
-const EMPTY: Ledger = { sends: 0, tokensSent: 0, tokensSaved: 0, calibration: 1 };
+const SAVINGS_VERSION = 2;
+
+const EMPTY: Ledger = {
+  sends: 0,
+  tokensSent: 0,
+  tokensSaved: 0,
+  savingsVersion: SAVINGS_VERSION,
+};
 
 function ledgerPath(root: string): string {
   return path.join(root, DIR, LEDGER_FILE);
@@ -28,11 +37,14 @@ export function loadLedger(root: string): Ledger {
   try {
     const raw = JSON.parse(fs.readFileSync(ledgerPath(root), "utf8"));
     if (!raw || typeof raw !== "object") return { ...EMPTY };
+    // A total recorded the old way (whole baselines) is not a justified
+    // saving, so it starts again from zero rather than being relabelled.
+    const current = Number(raw.savingsVersion) >= SAVINGS_VERSION;
     return {
       sends: Number(raw.sends) || 0,
       tokensSent: Number(raw.tokensSent) || 0,
-      tokensSaved: Number(raw.tokensSaved) || 0,
-      calibration: Number(raw.calibration) > 0 ? Number(raw.calibration) : 1,
+      tokensSaved: current ? Number(raw.tokensSaved) || 0 : 0,
+      savingsVersion: SAVINGS_VERSION,
     };
   } catch {
     return { ...EMPTY };
@@ -53,6 +65,14 @@ function writeLedger(root: string, ledger: Ledger): void {
   }
 }
 
+// The saving a send can justify: what the full context would have cost
+// minus what the compact prompt actually cost. Zero when the prompt is not
+// smaller — the user still paid for every prompt token.
+export function savedTokens(baselineTokens: number, promptTokens: number): number {
+  return Math.max(0, Math.round(baselineTokens - promptTokens));
+}
+
+// Call only after the prompt was delivered.
 export function recordSend(root: string, promptTokens: number, savedTokens: number): Ledger {
   const l = loadLedger(root);
   l.sends += 1;
@@ -60,15 +80,4 @@ export function recordSend(root: string, promptTokens: number, savedTokens: numb
   l.tokensSaved += Math.max(0, savedTokens);
   writeLedger(root, l);
   return l;
-}
-
-// Feed a real observation (estimated vs actual input tokens) to tighten
-// future estimates. Exponential moving average, clamped to a sane band.
-export function recordCalibration(root: string, estimated: number, actual: number): void {
-  if (estimated <= 0 || actual <= 0) return;
-  const l = loadLedger(root);
-  const ratio = actual / estimated;
-  const clamped = Math.min(2, Math.max(0.5, ratio));
-  l.calibration = l.calibration * 0.7 + clamped * 0.3;
-  writeLedger(root, l);
 }

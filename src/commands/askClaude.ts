@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import { callClaude } from "../core/ai/claude";
-import { recordCalibration } from "../core/ledger";
 import { getApiKey } from "./setApiKey";
 
 export interface LastAsk {
@@ -26,15 +25,17 @@ export function isAskPending(): boolean { return pending; }
 export function clearLastAsk(): void { lastAsk = null; }
 
 // API-only path. `send.ts` compiles the prompt once and hands it here so we
-// don't duplicate the compile step.
+// don't duplicate the compile step. `onDelivered` runs only when Claude
+// answered, before the final refresh, so the render that shows the reply
+// also shows what the send recorded. Resolves true only when Claude answered.
 export async function askClaudeApi(
   root: string,
   context: vscode.ExtensionContext,
   channel: vscode.OutputChannel,
   refresh: () => void,
   prompt: string,
-  estimatedTokens = 0
-): Promise<void> {
+  onDelivered?: () => void
+): Promise<boolean> {
   const apiKey = await getApiKey(context.secrets);
   if (!apiKey) {
     const pick = await vscode.window.showWarningMessage(
@@ -44,7 +45,7 @@ export async function askClaudeApi(
     if (pick === "Set API Key") {
       await vscode.commands.executeCommand("contextpoint.setApiKey");
     }
-    return;
+    return false;
   }
 
   pending = true;
@@ -75,10 +76,7 @@ export async function askClaudeApi(
       at: new Date().toISOString(),
       root,
     };
-    // Real usage came back — tighten the token estimator with it.
-    if (estimatedTokens > 0 && result.inputTokens > 0) {
-      recordCalibration(root, estimatedTokens, result.inputTokens);
-    }
+    onDelivered?.();
     channel.clear();
     channel.appendLine(`# claude response (${result.model})`);
     channel.appendLine(`# tokens: ${result.inputTokens} in / ${result.outputTokens} out`);
@@ -95,6 +93,7 @@ export async function askClaudeApi(
   }
 
   refresh();
+  return result.ok;
 }
 
 // Read on every request, so a changed setting applies to the next one.

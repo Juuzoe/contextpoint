@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, getGitContext, compile, recordSend, formatTokens } from "../core/index";
+import { loadState, getGitContext, compile, recordSend, savedTokens, formatTokens } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 import { getProvider, chooseProvider } from "./chooseProvider";
 import { openInClaudeCode } from "./openInClaudeCode";
@@ -57,21 +57,27 @@ async function runSend(
   const result = compile(state, git, openFiles, { budgetTokens: budget });
   writeClaudeMd(root, state, git);
 
-  // Honest accounting: the prompt costs promptTokens; the saving is the
-  // context the user did not have to re-explain by hand.
-  const ledger = recordSend(root, result.promptTokens, result.baselineTokens);
-
-  // Record stats for the "last send" line in the sidebar.
-  setLastSend({
-    provider,
-    beforeLines: result.beforeLines,
-    afterLines: result.afterLines,
-    reductionPercent: result.reductionPercent,
-    promptTokens: result.promptTokens,
-    savedTotal: ledger.tokensSaved,
-    at: new Date().toISOString(),
-    root,
-  });
+  // Honest accounting, recorded only once the prompt was delivered: the
+  // prompt costs promptTokens; the saving is what pasting the full context
+  // would have cost beyond that (estimated, never negative).
+  const recordDelivered = (): void => {
+    const ledger = recordSend(
+      root,
+      result.promptTokens,
+      savedTokens(result.baselineTokens, result.promptTokens)
+    );
+    // Stats for the "last send" line in the sidebar.
+    setLastSend({
+      provider: provider as string,
+      beforeLines: result.beforeLines,
+      afterLines: result.afterLines,
+      reductionPercent: result.reductionPercent,
+      promptTokens: result.promptTokens,
+      savedTotal: ledger.tokensSaved,
+      at: new Date().toISOString(),
+      root,
+    });
+  };
 
   const tokenNote = `~${formatTokens(result.promptTokens)} tok`;
 
@@ -79,16 +85,17 @@ async function runSend(
     // The deep-link helpers write the prompt to the clipboard themselves —
     // and the API path must NOT touch the clipboard at all.
     const ok = await openInClaudeCode(result.prompt, root);
-    if (!ok) {
-      await openInClaude(result.prompt);
-      vscode.window.showInformationMessage(
-        "Claude Code didn't open, so Contextpoint opened claude.ai in your browser instead."
-      );
-    } else {
+    if (ok) {
       vscode.window.setStatusBarMessage(
         `$(rocket) Claude Code opened · prompt copied (${tokenNote})`,
         4000
       );
+      recordDelivered();
+    } else if (await openInClaude(result.prompt)) {
+      vscode.window.showInformationMessage(
+        "Claude Code didn't open, so Contextpoint opened claude.ai in your browser instead."
+      );
+      recordDelivered();
     }
     refresh();
     return;
@@ -96,33 +103,40 @@ async function runSend(
 
   if (provider === "desktop") {
     const ok = await openInClaudeDesktop(result.prompt);
-    if (!ok) {
-      await openInClaude(result.prompt);
-      vscode.window.showInformationMessage(
-        "The Claude app didn't open, so Contextpoint opened claude.ai in your browser instead."
-      );
-    } else {
+    if (ok) {
       vscode.window.setStatusBarMessage(
         `$(rocket) Claude app opened · prompt copied (${tokenNote})`,
         4000
       );
+      recordDelivered();
+    } else if (await openInClaude(result.prompt)) {
+      vscode.window.showInformationMessage(
+        "The Claude app didn't open, so Contextpoint opened claude.ai in your browser instead."
+      );
+      recordDelivered();
     }
     refresh();
     return;
   }
 
   if (provider === "browser") {
-    await openInClaude(result.prompt);
-    vscode.window.setStatusBarMessage(
-      `$(rocket) claude.ai opened · prompt copied (${tokenNote})`,
-      4000
-    );
+    // Nothing opened = nothing delivered; openInClaude already said so.
+    if (await openInClaude(result.prompt)) {
+      vscode.window.setStatusBarMessage(
+        `$(rocket) claude.ai opened · prompt copied (${tokenNote})`,
+        4000
+      );
+      recordDelivered();
+    }
     refresh();
     return;
   }
 
   // API — reuse the existing inline-response flow so the panel shows the reply.
-  await askClaudeApi(root, context, channel, refresh, result.prompt, result.promptTokens);
+  // A missing key or a failed request records nothing. A successful one is
+  // recorded before askClaudeApi's last refresh, so that render already shows
+  // the new total and last-send line, even when git state is unchanged.
+  await askClaudeApi(root, context, channel, refresh, result.prompt, recordDelivered);
 }
 
 // Defensive read: unavailable in minimal test hosts.

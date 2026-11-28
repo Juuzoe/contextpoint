@@ -6,10 +6,23 @@ import * as vscode from "vscode";
 // (e.g. "%23%23 task" instead of "## task"). Instead we copy the prompt to the
 // clipboard and open a bare new chat, then tell the user to paste. This works
 // regardless of URL length limits or how the target decodes query params.
-export async function openInClaude(prompt: string): Promise<void> {
+// Resolves true only if the browser actually opened.
+export async function openInClaude(prompt: string): Promise<boolean> {
   await vscode.env.clipboard.writeText(prompt);
-  await vscode.env.openExternal(vscode.Uri.parse("https://claude.ai/new"));
-  vscode.window.showInformationMessage(
-    "Prompt copied. Press Ctrl+V (Cmd+V on a Mac) to paste it into the new chat."
-  );
+  let opened = false;
+  try {
+    opened = (await vscode.env.openExternal(vscode.Uri.parse("https://claude.ai/new"))) === true;
+  } catch {
+    opened = false;
+  }
+  if (opened) {
+    vscode.window.showInformationMessage(
+      "Prompt copied. Press Ctrl+V (Cmd+V on a Mac) to paste it into the new chat."
+    );
+  } else {
+    vscode.window.showWarningMessage(
+      "Contextpoint couldn't open claude.ai in your browser. The prompt is on your clipboard, so you can paste it into a chat yourself."
+    );
+  }
+  return opened;
 }

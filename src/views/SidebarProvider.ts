@@ -313,11 +313,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     const noTask = !state;
     const ledger = root ? loadLedger(root) : { sends: 0, tokensSaved: 0 };
     const lastLine = lastSend
-      ? `~${formatTokens(lastSend.promptTokens)} tok sent &middot; ~${formatTokens(ledger.tokensSaved)} tok saved so far &middot; ${esc(
+      ? `~${formatTokens(lastSend.promptTokens)} tok sent &middot; est. ~${formatTokens(ledger.tokensSaved)} tok trimmed vs. full context so far &middot; ${esc(
           new Date(lastSend.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         )}`
       : ledger.sends > 0
-      ? `${ledger.sends} sends &middot; ~${formatTokens(ledger.tokensSaved)} tok saved so far`
+      ? `${ledger.sends} sends &middot; est. ~${formatTokens(ledger.tokensSaved)} tok trimmed vs. full context so far`
       : noTask
       ? "name a task, then send with one click"
       : provider

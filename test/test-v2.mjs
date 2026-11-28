@@ -225,8 +225,25 @@ console.log("\n[ledger] send accounting");
   ledger.recordSend(ws, 300, 400);
   const l = ledger.loadLedger(ws);
   check(l.sends === 2 && l.tokensSent === 800 && l.tokensSaved === 1200, "ledger accumulates: " + JSON.stringify(l));
-  ledger.recordCalibration(ws, 1000, 1400);
-  check(ledger.loadLedger(ws).calibration > 1, "calibration moves toward observed ratio");
+  check(!("calibration" in l), "ledger keeps no calibration factor");
+  check(ledger.recordCalibration === undefined, "no calibration API is exported");
+
+  // Justified saving: full context minus the prompt, never negative.
+  check(ledger.savedTokens(800, 500) === 300, "saving = baseline - prompt");
+  check(ledger.savedTokens(400, 500) === 0, "no saving when the prompt is larger");
+  ledger.recordSend(ws, 100, -50);
+  check(ledger.loadLedger(ws).tokensSaved === 1200, "a negative saving never lowers the total");
+
+  // A ledger from before savings were measured honestly holds whole
+  // baselines; that total is reset, the rest is kept. An old calibration
+  // field is dropped.
+  writeFileSync(join(ws, ".contextpoint/ledger.json"),
+    JSON.stringify({ sends: 4, tokensSent: 900, tokensSaved: 5000, calibration: 1.2 }));
+  const old = ledger.loadLedger(ws);
+  check(old.tokensSaved === 0 && old.sends === 4 && old.tokensSent === 900 && !("calibration" in old),
+    "old-format ledger: saved total reset, other fields kept: " + JSON.stringify(old));
+  ledger.recordSend(ws, 100, 40);
+  check(ledger.loadLedger(ws).tokensSaved === 40, "after migration, new savings accumulate normally");
   rmSync(ws, { recursive: true, force: true });
 }
 
