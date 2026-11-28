@@ -136,7 +136,8 @@ export async function activate(context: vscode.ExtensionContext) {
 
     // Keep every .mcp.json ever written alive across extension updates: the
     // launcher lives at a version-stable path and is re-pointed here, and a
-    // config still naming a dead versioned path is silently healed.
+    // config still naming a dead versioned path is silently healed, unless Git
+    // tracks the file.
     const launcher = writeLauncher(context.globalStorageUri.fsPath, context.extensionPath);
     if (launcher) repairMcpConfig(root, launcher);
 

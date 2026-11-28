@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const REPO = fileURLToPath(new URL("..", import.meta.url));
@@ -30,7 +30,10 @@ const ok = (m) => { console.log("  ✓ " + m); pass++; };
 const bad = (m, e) => { console.error("  ✗ " + m + (e ? "\n      -> " + e : "")); fail++; };
 const check = (c, m, e) => c ? ok(m) : bad(m, e);
 
-const { writeMcpConfig, writeLauncher, mcpServerPath } = require(join(REPO, "dist/commands/connectMcp.js"));
+const warnings = [];
+vscodeMock.window.showWarningMessage = async (m) => { warnings.push(m); };
+
+const { writeMcpConfig, writeLauncher, mcpServerPath, repairMcpConfig, connectClaudeCode } = require(join(REPO, "dist/commands/connectMcp.js"));
 
 console.log("\n[mcp-connect] writes a working .mcp.json via a version-stable launcher");
 {
@@ -78,6 +81,88 @@ console.log("\n[mcp-connect] refuses to overwrite a corrupt existing .mcp.json")
   check(written === null, "returns null (aborts)");
   check(readFileSync(join(ws, ".mcp.json"), "utf8") === corrupt, "corrupt file left untouched");
   rmSync(ws, { recursive: true, force: true });
+}
+
+console.log("\n[mcp-connect] Connect lists .mcp.json in .gitignore exactly once");
+{
+  const base = join(tmpdir(), "mcpc5-" + Date.now());
+  const storage = join(base, "storage");
+  const connect = async (ws) => connectClaudeCode(ws, "C:/ext/contextpoint", storage);
+  const run = async (name, before) => {
+    const ws = join(base, name);
+    mkdirSync(ws, { recursive: true });
+    if (before !== undefined) writeFileSync(join(ws, ".gitignore"), before);
+    await connect(ws);
+    await connect(ws);
+    return readFileSync(join(ws, ".gitignore"), "utf8");
+  };
+
+  let out = await run("missing");
+  check(out === ".mcp.json\n", "creates .gitignore, no duplicate on reconnect", JSON.stringify(out));
+  out = await run("no-newline", "node_modules/\ndist/");
+  check(out === "node_modules/\ndist/\n.mcp.json\n", "keeps existing lines", JSON.stringify(out));
+  out = await run("crlf", "node_modules/\r\n");
+  check(out === "node_modules/\r\n.mcp.json\r\n", "keeps CRLF line endings", JSON.stringify(out));
+  for (const [name, before] of [["listed", ".mcp.json  \nx\n"], ["anchored", "/.mcp.json\n"], ["bom", "\uFEFF.mcp.json\r\n"]]) {
+    out = await run(name, before);
+    check(out === before, `already listed (${name}): unchanged`, JSON.stringify(out));
+  }
+  out = await run("indented", "  .mcp.json\n");
+  check(out === "  .mcp.json\n.mcp.json\n", "an indented line doesn't ignore the file, so it is added", JSON.stringify(out));
+  rmSync(base, { recursive: true, force: true });
+}
+
+console.log("\n[mcp-connect] repair leaves a Git-tracked .mcp.json alone");
+{
+  const base = join(tmpdir(), "mcpc6-" + Date.now());
+  const launcher = join(base, "storage", "mcp-launcher.js");
+  const foreign = JSON.stringify({ mcpServers: { other: { command: "x" }, contextpoint: { command: "node", args: ["/home/teammate/mcp-launcher.js"] } } });
+  const make = (name) => {
+    const ws = join(base, name);
+    mkdirSync(ws, { recursive: true });
+    writeFileSync(join(ws, ".mcp.json"), foreign);
+    return ws;
+  };
+  const git = (ws, ...args) => execFileSync("git", args, { cwd: ws, stdio: "pipe" });
+  const read = (ws) => readFileSync(join(ws, ".mcp.json"), "utf8");
+  const repaired = (ws) => {
+    const servers = JSON.parse(read(ws)).mcpServers;
+    return servers.contextpoint.args[0] === launcher && servers.other?.command === "x";
+  };
+
+  const tracked = make("tracked");
+  git(tracked, "init", "-q");
+  git(tracked, "add", ".mcp.json");
+  await repairMcpConfig(tracked, launcher);
+  check(read(tracked) === foreign, "tracked file is not rewritten", read(tracked));
+
+  const sub = make(join("tracked", "packages", "app"));
+  git(tracked, "add", "packages/app/.mcp.json");
+  await repairMcpConfig(sub, launcher);
+  check(read(sub) === foreign, "tracked file in a repo subfolder is not rewritten", read(sub));
+
+  warnings.length = 0;
+  await connectClaudeCode(tracked, "C:/ext/contextpoint", join(base, "storage"));
+  check(warnings.some((w) => w.includes("git rm --cached .mcp.json")), "Connect says how to stop tracking", warnings.join("\n"));
+
+  const untracked = make("untracked");
+  git(untracked, "init", "-q");
+  await repairMcpConfig(untracked, launcher);
+  check(repaired(untracked), "untracked file is repaired, other servers kept", read(untracked));
+
+  warnings.length = 0;
+  await connectClaudeCode(untracked, "C:/ext/contextpoint", join(base, "storage"));
+  check(!warnings.some((w) => w.includes("git rm")), "no tracking warning for an untracked file", warnings.join("\n"));
+
+  const plain = make("plain");
+  await repairMcpConfig(plain, launcher);
+  check(repaired(plain), "file outside a repo is repaired", read(plain));
+
+  const broken = make("broken");
+  writeFileSync(join(broken, ".git"), "gitdir: does-not-exist\n");
+  await repairMcpConfig(broken, launcher);
+  check(read(broken) === foreign, "left alone when Git can't tell whether it is tracked", read(broken));
+  rmSync(base, { recursive: true, force: true });
 }
 
 // The server must default root to cwd (so Claude Code needs no root arg).

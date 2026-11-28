@@ -34,7 +34,11 @@ On the API path, `contextpoint.model` picks the model (default `claude-sonnet-5`
 
 Contextpoint ships an MCP server, so Claude Code reads and updates your context without any copying.
 
-Run **Contextpoint: Connect Claude Code (MCP)** once. It writes a project-scoped `.mcp.json`, keeps any other MCP servers you have configured, and points Claude Code at a version-stable launcher, so the connection survives extension updates. Restart Claude Code and it can call:
+Run **Contextpoint: Connect Claude Code (MCP)** once. It writes a project-scoped `.mcp.json`, keeps any other MCP servers you have configured, and points Claude Code at a version-stable launcher, so the connection survives extension updates. The launcher path is specific to your machine, so Connect also adds `.mcp.json` to your `.gitignore`.
+
+If Git already tracks `.mcp.json`, `.gitignore` has no effect on it. Contextpoint won't repair a tracked file's path when it starts, but Connect still writes your path into it. To stop tracking the file, run `git rm --cached .mcp.json`, then commit that with `.gitignore`. Your copy stays, but pulling that commit deletes your teammates' copies. They should first save any other servers listed in it, then add them back and run Connect.
+
+Restart Claude Code and it can call:
 
 | Tool | What Claude does with it |
 | --- | --- |

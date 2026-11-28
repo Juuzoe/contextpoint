@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as fs from "fs";
 import * as path from "path";
-import { execSync } from "child_process";
+import { execFile, execSync } from "child_process";
 
 // The MCP server ships inside the installed extension — but the extension's
 // install dir is VERSIONED (…\valten-studio.contextpoint-1.0.0\…), so baking
@@ -72,25 +72,75 @@ export function writeMcpConfig(root: string, launcher: string): string | null {
   }
 }
 
+// The launcher path is specific to this machine, so keep .mcp.json out of
+// commits. Only ever appends. Returns false if .gitignore couldn't be updated.
+export function ignoreMcpConfig(root: string): boolean {
+  const file = path.join(root, ".gitignore");
+  try {
+    const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    // Git ignores a BOM and trailing spaces, but leading spaces are significant.
+    const listed = current
+      .replace(/^﻿/, "")
+      .split(/\r?\n/)
+      .some((l) => [".mcp.json", "/.mcp.json"].includes(l.trimEnd()));
+    if (listed) return true;
+    const eol = current.includes("\r\n") ? "\r\n" : "\n";
+    const sep = current === "" || current.endsWith("\n") ? "" : eol;
+    fs.appendFileSync(file, `${sep}.mcp.json${eol}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function insideGitRepo(dir: string): boolean {
+  if (fs.existsSync(path.join(dir, ".git"))) return true;
+  const parent = path.dirname(dir);
+  return parent !== dir && insideGitRepo(parent);
+}
+
+// Whether Git tracks .mcp.json, which .gitignore can't undo. Null means Git
+// couldn't answer for a folder that is in a repo.
+function isMcpConfigTracked(root: string): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["ls-files", "--", ".mcp.json"],
+      { cwd: root, timeout: 3000, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } },
+      (err, stdout) => {
+        if (!err) resolve(stdout.toString().trim() !== "");
+        else resolve(insideGitRepo(root) ? null : false);
+      }
+    );
+  });
+}
+
 // Heals a project's .mcp.json on activation: if it names a contextpoint
 // server whose target no longer exists (stale versioned path from an old
-// install), silently re-point it at the stable launcher.
-export function repairMcpConfig(root: string, launcher: string): void {
+// install), silently re-point it at the stable launcher. A file tracked by Git
+// is shared: its path may come from a teammate's machine, and rewriting it
+// would change it back and forth between clones.
+export async function repairMcpConfig(root: string, launcher: string): Promise<void> {
   const mcpFile = path.join(root, ".mcp.json");
-  try {
-    if (!fs.existsSync(mcpFile)) return;
+  const needsRepair = () => {
+    if (!fs.existsSync(mcpFile)) return null;
     const config = JSON.parse(fs.readFileSync(mcpFile, "utf8"));
     const entry = config?.mcpServers?.contextpoint;
-    if (!entry || !Array.isArray(entry.args) || entry.args.length === 0) return;
+    if (!entry || !Array.isArray(entry.args) || entry.args.length === 0) return null;
     const target = String(entry.args[0] ?? "");
-    if (target === launcher) return;
+    if (target === launcher) return null;
     // Only repair clearly-broken targets: a file that no longer exists, or a
     // path inside a versioned extension install dir (breaks on every update).
     // A working custom path the user set up deliberately is left alone.
-    if (!fs.existsSync(target) || /contextpoint-\d+\.\d+\.\d+/.test(target)) {
-      config.mcpServers.contextpoint = mcpEntry(launcher);
-      fs.writeFileSync(mcpFile, JSON.stringify(config, null, 2) + "\n");
-    }
+    return !fs.existsSync(target) || /contextpoint-\d+\.\d+\.\d+/.test(target) ? config : null;
+  };
+  try {
+    if (!needsRepair() || (await isMcpConfigTracked(root)) !== false) return;
+    // Read again: the file may have changed while git was running.
+    const config = needsRepair();
+    if (!config) return;
+    config.mcpServers.contextpoint = mcpEntry(launcher);
+    fs.writeFileSync(mcpFile, JSON.stringify(config, null, 2) + "\n");
   } catch {
     // Repair is best-effort; the connect button is the explicit path.
   }
@@ -118,6 +168,21 @@ export async function connectClaudeCode(root: string, extensionPath: string, glo
       "Contextpoint couldn't update .mcp.json. If the file exists, make sure it contains valid JSON (it was left unchanged); otherwise check folder permissions."
     );
     return;
+  }
+
+  const ignored = ignoreMcpConfig(root);
+  if (!ignored) {
+    vscode.window.showWarningMessage(
+      "Contextpoint couldn't update .gitignore. Add .mcp.json to it yourself: the file holds a path specific to this machine."
+    );
+  }
+
+  if (await isMcpConfigTracked(root)) {
+    vscode.window.showWarningMessage(
+      "Git already tracks .mcp.json, so .gitignore has no effect on it. Don't commit the path for this machine. " +
+      "To stop tracking the file, run `git rm --cached .mcp.json`, then commit that with .gitignore. " +
+      "Your copy stays, but pulling that commit deletes teammates' copies, so they should first save any other servers listed in it."
+    );
   }
 
   if (!nodeAvailable()) {

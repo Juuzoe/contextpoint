@@ -153,7 +153,7 @@ function helpHtml(webview: vscode.Webview): string {
     }
   }
 }</pre>
-    <p class="note-inline">The path is specific to your machine, so keep <code>.mcp.json</code> out of shared commits (add it to <code>.gitignore</code>) unless your teammates install Contextpoint to the same place.</p>
+    <p class="note-inline">The path is specific to your machine, so keep <code>.mcp.json</code> out of shared commits. The button adds it to <code>.gitignore</code>; if you set it up by hand, add it yourself. That has no effect if Git already tracks the file. To stop tracking it, run <code>git rm --cached .mcp.json</code> and commit that with <code>.gitignore</code>. Pulling that commit deletes your teammates' copies, so they should first save any other servers listed in it.</p>
 
     <h2>Start over</h2>
     <p>Run <b>Contextpoint: Reset AI Settings</b> from the Command Palette (<span class="kbd">Ctrl+Shift+P</span>) to clear your target choice and your saved API key. Contextpoint asks again the next time you send.</p>
