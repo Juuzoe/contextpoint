@@ -359,9 +359,9 @@ console.log("\n[8] branch switch fires watcher + updates CLAUDE.md");
   check(events.length === 1, "watcher fired once on branch change", "fired " + events.length);
   check(events[0]?.[0] === "main" && events[0]?.[1] === "feature/jwt", "reports main -> feature/jwt", JSON.stringify(events[0]));
 
-  // extension rewrites CLAUDE.md with new branch on this event
+  // extension rewrites an untracked CLAUDE.md with new branch on this event
   const s = core.loadState(ws);
-  writeClaudeMd(ws, s, core.getGitContext(ws));
+  await require(join(REPO, "dist/core/claudeMd.js")).writeClaudeMdUnlessTracked(ws, s, core.getGitContext(ws));
   const md = readFileSync(join(ws, "CLAUDE.md"), "utf8");
   check(md.includes("feature/jwt"), "CLAUDE.md shows the new branch", md.split("\n").find((l) => l.includes("Branch")));
   if (w && w.dispose) w.dispose();

@@ -418,7 +418,7 @@ console.log("\n[commit-watcher] fires on a real git commit (cmd.exe pipe regress
   try { rmSync(ws, { recursive: true, force: true }); } catch {}
 }
 
-console.log("\n[commit snapshot] committed CLAUDE.md stays clean; untracked or absent is still written");
+console.log("\n[automatic writes] committed CLAUDE.md stays clean; untracked or absent is still written");
 {
   const { execSync } = await import("node:child_process");
   const ws = join(tmpdir(), "v2cmd-" + Date.now());
@@ -432,20 +432,38 @@ console.log("\n[commit snapshot] committed CLAUDE.md stays clean; untracked or a
 
   // Absent: the commit snapshot creates it.
   check(await claudeMd.isClaudeMdTracked(ws) === false, "absent CLAUDE.md is not tracked");
-  const wroteAbsent = await claudeMd.writeClaudeMdAfterCommit(ws, freshState({ checkpoints: [cp("first")] }), { ...noGit, changedFiles: ["a.txt"] });
+  const wroteAbsent = await claudeMd.writeClaudeMdUnlessTracked(ws, freshState({ checkpoints: [cp("first")] }), { ...noGit, changedFiles: ["a.txt"] });
   check(wroteAbsent && readFileSync(md, "utf8").includes("first"), "absent CLAUDE.md is created after a commit");
 
   // Untracked: still updated in place.
-  await claudeMd.writeClaudeMdAfterCommit(ws, freshState({ checkpoints: [cp("second")] }), noGit);
+  await claudeMd.writeClaudeMdUnlessTracked(ws, freshState({ checkpoints: [cp("second")] }), noGit);
   check(readFileSync(md, "utf8").includes("second"), "untracked CLAUDE.md is updated after a commit");
 
   // Committed: a commit snapshot leaves it untouched and the tree clean.
   git("add CLAUDE.md"); git('commit -q -m "share context"');
   check(await claudeMd.isClaudeMdTracked(ws) === true, "committed CLAUDE.md is tracked");
   const before = readFileSync(md, "utf8");
-  const wroteTracked = await claudeMd.writeClaudeMdAfterCommit(ws, freshState({ checkpoints: [cp("third")] }), { ...noGit, branch: "other", changedFiles: ["b.txt"] });
+  const wroteTracked = await claudeMd.writeClaudeMdUnlessTracked(ws, freshState({ checkpoints: [cp("third")] }), { ...noGit, branch: "other", changedFiles: ["b.txt"] });
   check(!wroteTracked && readFileSync(md, "utf8") === before, "committed CLAUDE.md is not rewritten by a commit snapshot");
   check(git("status --porcelain").trim() === "", "git status is clean after the commit snapshot", git("status --porcelain"));
+
+  // Detached HEAD: each commit also looks like a branch change to the branch
+  // watcher, which goes through the same guard.
+  git("checkout -q --detach");
+  const { watchBranch } = require(join(REPO, "dist/core/git/watcher.js"));
+  const events = [];
+  const w = watchBranch(ws, (nb, ob) => events.push([ob, nb]));
+  await new Promise((r) => setTimeout(r, 300));
+  writeFileSync(join(ws, "a.txt"), "detached");
+  git("add a.txt"); git('commit -q -m "detached work"');
+  await new Promise((r) => setTimeout(r, 2600)); // > one poll interval
+  check(events.length >= 1, "branch watcher fires on a detached-HEAD commit", "fired " + events.length);
+  for (const [, nb] of events) {
+    await claudeMd.writeClaudeMdUnlessTracked(ws, freshState({ checkpoints: [cp("detached")] }), { ...noGit, branch: nb, changedFiles: ["a.txt"] });
+  }
+  w.dispose();
+  check(readFileSync(md, "utf8") === before, "detached-HEAD branch event leaves committed CLAUDE.md untouched");
+  check(git("status --porcelain").trim() === "", "git status is clean after a detached-HEAD commit", git("status --porcelain"));
 
   // Manual updates still write it.
   claudeMd.writeClaudeMd(ws, freshState({ checkpoints: [cp("manual")] }), noGit);

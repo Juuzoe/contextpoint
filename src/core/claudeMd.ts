@@ -168,13 +168,14 @@ export function isClaudeMdTracked(root: string): Promise<boolean> {
   });
 }
 
-// Used by the automatic snapshot on every commit. A committed CLAUDE.md is
-// shared with the team, so a commit must not rewrite it with a new
-// checkpoint, branch and changed files: that leaves the tree dirty right after
-// every commit and invites merge conflicts. The checkpoint stays in
-// .contextpoint/state.json; manual commands still refresh the file.
-// Returns true when the file was (re)written.
-export async function writeClaudeMdAfterCommit(
+// Used by the automatic writers: the snapshot on every commit and the branch
+// watcher (which also fires on each commit in detached HEAD, where the
+// "branch" is the commit hash). A committed CLAUDE.md is shared with the
+// team, so these must not rewrite it with a new checkpoint, branch and changed
+// files: that leaves the tree dirty right after every commit and invites merge
+// conflicts. The data stays in .contextpoint/state.json and git; manual
+// commands still refresh the file. Returns true when the file was (re)written.
+export async function writeClaudeMdUnlessTracked(
   root: string,
   state: CheckpointState,
   git: GitContext
