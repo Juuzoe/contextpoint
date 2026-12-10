@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
+import * as path from "path";
 import { loadState, getCachedGit, refreshGit, getAutoContextAsync, loadLedger, formatTokens } from "../core/index";
+import { getChangedFilePaths, isChangedFilePath } from "../core/git/cache";
 import { getLastAsk, isAskPending, clearLastAsk, CUT_OFF_NOTICE } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
 import { addSavedItem, changeSavedItem } from "../commands/editItem";
@@ -115,7 +117,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             await changeSavedItem(this.root, msg.kind, msg.index, msg.text, null);
           }
           break;
-        case "openFolder":    await vscode.commands.executeCommand("vscode.openFolder"); return;
+        case "openFile":
+          // Only files the panel is listing can be opened.
+          if (this.root && msg.value && isChangedFilePath(this.root, msg.value)) {
+            await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path.join(this.root, msg.value)));
+          }
+          return;
+        case "openFolder":await vscode.commands.executeCommand("vscode.openFolder"); return;
         case "chooseFolder":  await vscode.commands.executeCommand("contextpoint.chooseFolder"); return;
         case "savePoint":     await vscode.commands.executeCommand("contextpoint.savePoint"); break;
         case "compile":       await vscode.commands.executeCommand("contextpoint.compile"); break;
@@ -405,10 +413,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           <div class="label">changed files (${git.changedFiles.length})</div>
           ${git.changedFiles
             .map((f) => {
+              const files = root ? getChangedFilePaths(root, f) : [];
               // Roll-up entries like "(+3 lockfile/generated files)" aren't
-              // paths — basenaming them on "/" would mangle the label.
-              const name = f.startsWith("(") ? f : f.split(/[\\/]/).pop() ?? f;
-              return `<div class="file"><span class="sq">&#9642;</span>${esc(name)}</div>`;
+              // files, so there is nothing to open.
+              if (!files.length) return `<div class="file"><span class="sq">&#9642;</span>${esc(f)}</div>`;
+              return files
+                .map((file) => `<button class="file file-open" data-open="${esc(file)}" title="Open ${esc(file)}"><span class="sq">&#9642;</span><span class="file-text"><span>${esc(file.split("/").pop())}</span> <span class="file-path">${esc(file)}</span></span></button>`)
+                .join("");
             })
             .join("")}
         </div>`
@@ -863,7 +874,18 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .sq { color: var(--vscode-terminal-ansiYellow, #FFB74D); font-size: 10px; flex: none; }
+    .file-open {
+      width: 100%;
+      background: transparent;
+      border: none;
+      text-align: left;
+      cursor: pointer;
+    }
+    .file-open:hover { background: var(--vscode-list-hoverBackground); }
+    /* Paths wrap so that their differences stay visible in a narrow panel. */
+    .file-text { min-width: 0; white-space: pre-wrap; word-break: break-all; }
+    .file-path { font-size: 10px; color: var(--vscode-descriptionForeground); }
+    .sq {color: var(--vscode-terminal-ansiYellow, #FFB74D); font-size: 10px; flex: none; }
   </style>
 </head>
 <body>
@@ -899,6 +921,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       if (a) return '[data-action="' + a + '"]';
       const c = el.getAttribute('data-cmd');
       if (c) return '[data-cmd="' + c + '"]';
+      const o = el.getAttribute('data-open');
+      if (o) return '[data-open="' + CSS.escape(o) + '"]';
       // Per-item edit/delete buttons repeat, so the key needs the index too.
       for (const k of ['data-edit', 'data-del']) {
         const kind = el.getAttribute(k);
@@ -1024,6 +1048,12 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         vscode.postMessage({ command: btn.getAttribute('data-cmd') });
+      });
+    });
+
+    document.querySelectorAll('[data-open]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        vscode.postMessage({ command: 'openFile', value: btn.getAttribute('data-open') });
       });
     });
 

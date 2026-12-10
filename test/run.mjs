@@ -19,6 +19,7 @@ const SUITES = [
   ["MCP one-click connect + cwd default", "test-mcp-connect.mjs"],
   ["edit/delete saved items", "test-items.mjs"],
   ["open files stay inside the workspace", "test-open-files.mjs"],
+  ["changed files: relative paths + open on click", "test-changed-files.mjs"],
   ["gitignore offer on manual task start", "test-gitignore.mjs"],
   ["v1.1: tokens, dedupe, managed CLAUDE.md, MCP v2", "test-v2.mjs"],
 ];

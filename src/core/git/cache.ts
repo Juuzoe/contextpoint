@@ -1,4 +1,5 @@
 import * as cp from "child_process";
+import * as path from "path";
 import { GitContext } from "../state/types";
 import { CHANGED_CMD, UNTRACKED_CMD, DIFFSTAT_CMD, STAGED_CMD, buildChangedFiles } from "./changed";
 import { readBranchFromHead } from "./gitdir";
@@ -25,6 +26,43 @@ const inflight = new Set<string>();
 // may have been triggered by newer git state (e.g. mid-checkout). Remember it
 // and run once more when the current pass lands.
 const rerun = new Map<string, () => void>();
+
+// For each root: a changedFiles entry -> the file(s) it stands for, relative to
+// root with "/" separators.
+const locations = new Map<string, Map<string, Set<string>>>();
+
+export function getChangedFilePaths(root: string, entry: string): string[] {
+  return [...(locations.get(root)?.get(entry) ?? [])];
+}
+
+export function isChangedFilePath(root: string, file: string): boolean {
+  return [...(locations.get(root)?.values() ?? [])].some((files) => files.has(file));
+}
+
+const ESCAPES: Record<string, string> = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
+
+// Git wraps a name holding quotes, backslashes or control characters in quotes
+// and C-escapes it, even with core.quotepath=off.
+function unquote(line: string): string {
+  if (!(line.startsWith('"') && line.endsWith('"'))) return line;
+  return line
+    .slice(1, -1)
+    .replace(/\\([0-7]{3}|.)/g, (_, c: string) =>
+      c.length === 3 ? String.fromCharCode(parseInt(c, 8)) : ESCAPES[c] ?? c
+    );
+}
+
+// `base` is the directory git's output is relative to.
+function addLocations(into: Map<string, Set<string>>, output: string, root: string, base: string): void {
+  for (const raw of output.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    // Same shape buildChangedFiles gives the entry.
+    const entry = line.startsWith('"') && line.endsWith('"') ? line.slice(1, -1) : line;
+    const file = path.relative(root, path.resolve(base, unquote(line))).split(path.sep).join("/");
+    into.set(entry, (into.get(entry) ?? new Set<string>()).add(file));
+  }
+}
 
 export function readBranchFast(root: string): string {
   return readBranchFromHead(root) ?? "no git";
@@ -67,13 +105,15 @@ export function refreshGit(root: string, onDone: () => void): void {
   inflight.add(root);
 
   (async () => {
-    const [branch, commit, changed, staged, untracked, diffStat] = await Promise.all([
+    const [branch, commit, changed, staged, untracked, diffStat, cdup] = await Promise.all([
       execAsync("git rev-parse --abbrev-ref HEAD", root),
       execAsync("git rev-parse --short HEAD", root),
       execAsync(CHANGED_CMD, root),
       execAsync(STAGED_CMD, root),
       execAsync(UNTRACKED_CMD, root),
       execAsync(DIFFSTAT_CMD, root),
+      // The way up to the top of the repo; empty when root is the top.
+      execAsync("git rev-parse --show-cdup", root),
     ]);
 
     const unborn = !commit;
@@ -84,12 +124,21 @@ export function refreshGit(root: string, onDone: () => void): void {
       diffStat: unborn ? "" : diffStat,
     };
 
+    // Diffs name files from the top of the repo, ls-files from root.
+    const found = new Map<string, Set<string>>();
+    addLocations(found, unborn ? staged : changed, root, path.resolve(root, cdup));
+    addLocations(found, untracked, root, root);
+
+    const shown = (map: Map<string, Set<string>> | undefined) =>
+      JSON.stringify([...(map ?? [])].map(([entry, files]) => [entry, [...files]]));
     const prev = cache.get(root);
+    const moved = shown(locations.get(root)) !== shown(found);
     cache.set(root, next);
+    locations.set(root, found);
     inflight.delete(root);
 
     // Only re-render if something the UI shows actually changed.
-    if (!prev || JSON.stringify(prev) !== JSON.stringify(next)) onDone();
+    if (!prev || moved || JSON.stringify(prev) !== JSON.stringify(next)) onDone();
 
     const queued = rerun.get(root);
     if (queued) {
