@@ -21,7 +21,7 @@ import {
   loadState,
   mutateState,
   getAutoContextAsync,
-  getGitContext,
+  getGitContextAsync,
 } from "./core/index";
 import { watchBranch } from "./core/git/watcher";
 import { watchCommits } from "./core/git/commitWatcher";
@@ -110,6 +110,13 @@ export async function activate(context: vscode.ExtensionContext) {
     if (root) session = startSession(root, multiRoot ? folder?.name : undefined);
   };
 
+  // Branch and commit events wait on async git, so their work runs one at a
+  // time in event order: a slow older event can't overwrite a newer one.
+  let watcherJobs: Promise<void> = Promise.resolve();
+  const queueWatcherJob = (job: () => Promise<void>) => {
+    watcherJobs = watcherJobs.then(job).catch((err) => console.error("Contextpoint:", err));
+  };
+
   // Everything tied to one folder. Disposed when the folder in use changes.
   const startSession = (root: string, folderName: string | undefined): vscode.Disposable => {
     const disposables: vscode.Disposable[] = [];
@@ -190,10 +197,13 @@ export async function activate(context: vscode.ExtensionContext) {
         });
 
       // A committed CLAUDE.md is left alone; the branch is shown in the sidebar.
-      const current = loadState(root);
-      if (current) {
-        writeClaudeMdUnlessTracked(root, current, getGitContext(root)).catch(() => false);
-      }
+      queueWatcherJob(async () => {
+        if (!loadState(root)) return;
+        const git = await getGitContextAsync(root);
+        // Loaded after git answers, so saves made in the meantime are kept.
+        const current = loadState(root);
+        if (current) await writeClaudeMdUnlessTracked(root, current, git);
+      });
       refresh();
     }));
 
@@ -209,25 +219,27 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     if (autoCheckpoint) {
       disposables.push(watchCommits(root, (hash, message) => {
-        const git = getGitContext(root);
-        const updated = mutateState(root, (s) => {
-          // Dedupe: rebases/amends can re-report; skip if tip already recorded.
-          if (s.checkpoints.at(-1)?.commit === hash) return;
-          s.checkpoints.push({
-            id: `cp_${Date.now()}`,
-            createdAt: new Date().toISOString(),
-            branch: git.branch ?? undefined,
-            commit: hash,
-            changedFiles: [],
-            summary: message || "commit",
-            autoDetected: true,
+        queueWatcherJob(async () => {
+          const git = await getGitContextAsync(root);
+          const updated = mutateState(root, (s) => {
+            // Dedupe: rebases/amends can re-report; skip if tip already recorded.
+            if (s.checkpoints.at(-1)?.commit === hash) return;
+            s.checkpoints.push({
+              id: `cp_${Date.now()}`,
+              createdAt: new Date().toISOString(),
+              branch: git.branch ?? undefined,
+              commit: hash,
+              changedFiles: [],
+              summary: message || "commit",
+              autoDetected: true,
+            });
           });
+          if (updated) {
+            refresh();
+            // A committed CLAUDE.md is left alone; the checkpoint lives in state.
+            await writeClaudeMdUnlessTracked(root, updated, git);
+          }
         });
-        if (updated) {
-          // A committed CLAUDE.md is left alone; the checkpoint lives in state.
-          writeClaudeMdUnlessTracked(root, updated, git).catch(() => false);
-          refresh();
-        }
       }));
     }
 

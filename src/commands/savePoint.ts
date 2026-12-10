@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, mutateState, getGitContext } from "../core/index";
+import { loadState, mutateState, getGitContextAsync } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 
 export async function savePoint(root: string): Promise<void> {
@@ -17,7 +17,7 @@ export async function savePoint(root: string): Promise<void> {
   // An empty string means the user hit Enter with no text, which still saves.
   if (summary === undefined) return;
 
-  const git = getGitContext(root);
+  const git = await getGitContextAsync(root);
   // mutateState loads FRESH state after the (possibly long-lived) input box,
   // so a snapshot never erases what Claude saved via MCP in the meantime.
   const updated = mutateState(root, (s) => {

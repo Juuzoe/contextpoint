@@ -44,7 +44,7 @@ export function getGitContext(root: string, extraIgnore: string[] = []): GitCont
 }
 
 function runAsync(cmd: string, cwd: string): Promise<string> {
-  return new Promise((resolve) => {
+  return new Promise<string>((resolve) => {
     exec(
       cmd,
       {
@@ -56,7 +56,8 @@ function runAsync(cmd: string, cwd: string): Promise<string> {
       },
       (err, stdout) => resolve(err ? "" : stdout.toString().trim())
     );
-  });
+    // exec can also throw before starting git; treat that like a failed command.
+  }).catch(() => "");
 }
 
 export async function getGitContextAsync(root: string): Promise<GitContext> {
