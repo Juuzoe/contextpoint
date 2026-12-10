@@ -719,14 +719,12 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 
     /* ---- Labels & items ---- */
     .label {
-      font-size: 9px;
+      font-size: 11px;
       letter-spacing: 0.12em;
       text-transform: uppercase;
       font-weight: 400;
       color: var(--vscode-descriptionForeground);
-      opacity: 0.55;
     }
-    .section:hover .label { opacity: 1; }
     .label-row {
       display: flex;
       align-items: center;
@@ -797,8 +795,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       text-align: center;
     }
     .stats {
-      font-size: 10px;
-      opacity: 0.55;
+      font-size: 11px;
       color: var(--vscode-descriptionForeground);
       text-align: center;
       white-space: nowrap;
@@ -809,8 +806,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       display: inline-block;
       padding: 0 4px;
       margin-left: 4px;
-      font-size: 9px;
-      opacity: 0.55;
+      font-size: 11px;
       border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
       border-radius: 2px;
       font-family: var(--vscode-editor-font-family);
@@ -832,12 +828,11 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       padding: 0;
       color: var(--vscode-descriptionForeground);
       font-family: var(--vscode-editor-font-family);
-      font-size: 10px;
+      font-size: 11px;
       cursor: pointer;
-      opacity: 0.6;
     }
-    .link:hover { opacity: 1; color: var(--vscode-editor-foreground); }
-    .link.primary-link { color: var(--vscode-textLink-foreground, #4FC3F7); opacity: 1; }
+    .link:hover { color: var(--vscode-editor-foreground); }
+    .link.primary-link { color: var(--vscode-textLink-foreground, #4FC3F7); }
     .link-sep {
       color: var(--vscode-descriptionForeground);
       opacity: 0.35;
@@ -913,7 +908,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     }
 
     /* ---- Files ---- */
-    .files-section { opacity: 0.75; }
+    .files-section { opacity: 0.85; }
     .files-section:hover { opacity: 1; }
     .file {
       display: flex;
