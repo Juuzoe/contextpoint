@@ -150,8 +150,15 @@ console.log("\n[core] restore failures leave the current task unchanged");
   writeFileSync(statePath(ws), current);
   writeArchive(ws, "task_bad-1767225600000", "{ not json ]]");
   writeArchive(ws, "task_arr-1767225600001", "42");
+  writeArchive(ws, "task_empty-1767225600002", "{}");
+  writeArchive(ws, "task_list-1767225600003", "[]");
+  writeArchive(ws, "task_other-1767225600004", JSON.stringify({ notes: ["n"] }));
+  check(archive.listArchivedTasks(ws).length === 0, "{}, [] and objects without a task are not listed");
 
   for (const [id, label] of [
+    ["task_empty-1767225600002", "empty object archive"],
+    ["task_list-1767225600003", "array archive"],
+    ["task_other-1767225600004", "object without taskId or taskGoal"],
     ["task_missing-1", "unknown ID"],
     ["", "empty ID"],
     ["../state", "path outside the archive"],
@@ -163,7 +170,9 @@ console.log("\n[core] restore failures leave the current task unchanged");
     check(r.ok === false && typeof r.error === "string" && r.error.length > 0, `${label} -> error`, JSON.stringify(r));
     check(readFileSync(statePath(ws), "utf8") === current, `${label} -> state.json unchanged`);
   }
-  check(readdirSync(archiveDir(ws)).length === 2, "no archive written or removed by failed restores");
+  check(readdirSync(archiveDir(ws)).length === 5, "no archive written or removed by failed restores");
+  check(existsSync(join(archiveDir(ws), "task_empty-1767225600002.json")) &&
+    existsSync(join(archiveDir(ws), "task_list-1767225600003.json")), "rejected {} and [] archive files kept");
   check(existsSync(join(archiveDir(ws), "task_bad-1767225600000.json")), "corrupt archive file kept");
 
   // Archive folder entry that is a directory.
@@ -323,6 +332,10 @@ console.log("\n[mcp] list_archived_tasks / restore_archived_task");
     writeArchive(ws, "task_bad-1", "{ broken");
     const corrupt = await tool("restore_archived_task", { archive_id: "task_bad-1" });
     check(corrupt.isError === true && readFileSync(statePath(ws), "utf8") === before, "corrupt archive -> isError, state unchanged");
+    writeArchive(ws, "task_empty-1", "{}");
+    const emptyObj = await tool("restore_archived_task", { archive_id: "task_empty-1" });
+    check(emptyObj.isError === true && readFileSync(statePath(ws), "utf8") === before &&
+      existsSync(join(archiveDir(ws), "task_empty-1.json")), "{} archive -> isError, state unchanged, file kept");
 
     if (m) {
       const r = await tool("restore_archived_task", { archive_id: m[1] });

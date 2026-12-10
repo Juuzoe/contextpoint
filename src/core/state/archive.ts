@@ -29,6 +29,22 @@ export type RestoreResult =
 
 const ID_RE = /^[A-Za-z0-9_-]+$/;
 
+// An archive file only counts as a task when it is a JSON object that names
+// one (a string taskId or taskGoal). parseStateText alone fills defaults for
+// anything object-shaped, so `{}` or `[]` would come back as a blank task.
+function parseArchivedTask(text: string): CheckpointState | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.replace(/^﻿/, ""));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.taskId !== "string" && typeof r.taskGoal !== "string") return null;
+  return parseStateText(text);
+}
+
 export function getArchiveDir(root: string): string {
   return path.join(path.dirname(getStatePath(root)), "archive");
 }
@@ -65,7 +81,7 @@ export function listArchivedTasks(root: string): ArchivedTask[] {
     const file = path.join(dir, name);
     let state: CheckpointState | null;
     try {
-      state = parseStateText(fs.readFileSync(file, "utf8"));
+      state = parseArchivedTask(fs.readFileSync(file, "utf8"));
     } catch {
       continue;
     }
@@ -118,7 +134,7 @@ export function restoreArchivedTask(root: string, id: string): RestoreResult {
   } catch {
     return { ok: false, error: `No archived task with ID "${wanted}".` };
   }
-  const state = parseStateText(text);
+  const state = parseArchivedTask(text);
   if (!state) {
     return { ok: false, error: `The archived task "${wanted}" can't be read, so the current task was left unchanged.` };
   }
