@@ -75,6 +75,8 @@ Contextpoint maintains a managed block, fenced by `<!-- contextpoint:begin -->` 
 
 Each git commit records a snapshot, with the commit message as the summary. Turn it off with `contextpoint.autoSnapshotOnCommit`. Paired with `get_changes_since_checkpoint`, your next session starts from a recorded trail of commits and snapshots.
 
+Commit snapshots are saved in `.contextpoint/state.json`. If Git tracks your `CLAUDE.md`, a commit leaves that file as it is, so your working tree stays clean after each commit. Compiled prompts show the latest snapshot, and `get_changes_since_checkpoint` and `get_state` read them all. An untracked or missing `CLAUDE.md` is updated or created after each commit.
+
 ## Contextpoint catches branch changes
 
 Switch branches and Contextpoint warns you that your saved context describes the old one, then offers a snapshot. This works in plain clones, git worktrees, and submodules.
@@ -122,7 +124,7 @@ Contextpoint never creates that file silently. The first time you open a git rep
 
 When you start a task yourself in a repo that doesn't ignore `.contextpoint`, the extension offers to add it to `.gitignore`. The `start_task` tool mentions it in its reply.
 
-`CLAUDE.md` lands in the project root too. Commit that one if you want your team to share the context.
+`CLAUDE.md` lands in the project root too. Commit that one if you want your team to share the context. Commits keep a committed `CLAUDE.md` unchanged. Manual actions such as adding a constraint, saving a snapshot or sending a prompt still rewrite the managed block, including branch and changed files. Review that diff before you commit it.
 
 ## Development
 

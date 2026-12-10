@@ -27,7 +27,7 @@ import { watchBranch } from "./core/git/watcher";
 import { watchCommits } from "./core/git/commitWatcher";
 import { watchState } from "./core/state/watcher";
 import { ensureGitignored } from "./core/git/ignore";
-import { writeClaudeMd } from "./core/claudeMd";
+import { writeClaudeMd, writeClaudeMdAfterCommit } from "./core/claudeMd";
 
 const DECLINED_KEY = "contextpoint.declinedStateFile";
 // URI of the folder the user picked in a multi-root workspace.
@@ -223,7 +223,8 @@ export async function activate(context: vscode.ExtensionContext) {
           });
         });
         if (updated) {
-          writeClaudeMd(root, updated, git);
+          // A committed CLAUDE.md is left alone; the checkpoint lives in state.
+          writeClaudeMdAfterCommit(root, updated, git).catch(() => false);
           refresh();
         }
       }));

@@ -418,6 +418,41 @@ console.log("\n[commit-watcher] fires on a real git commit (cmd.exe pipe regress
   try { rmSync(ws, { recursive: true, force: true }); } catch {}
 }
 
+console.log("\n[commit snapshot] committed CLAUDE.md stays clean; untracked or absent is still written");
+{
+  const { execSync } = await import("node:child_process");
+  const ws = join(tmpdir(), "v2cmd-" + Date.now());
+  mkdirSync(ws, { recursive: true });
+  const git = (cmd) => execSync("git " + cmd, { cwd: ws, stdio: "pipe", env: { ...process.env, GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t" } }).toString();
+  git("init -q");
+  writeFileSync(join(ws, "a.txt"), "1");
+  git("add -A"); git('commit -q -m "seed"');
+  const md = join(ws, "CLAUDE.md");
+  const cp = (summary) => ({ id: "cp_" + summary, createdAt: new Date().toISOString(), branch: "dev", commit: "abc1234", changedFiles: [], summary, autoDetected: true });
+
+  // Absent: the commit snapshot creates it.
+  check(await claudeMd.isClaudeMdTracked(ws) === false, "absent CLAUDE.md is not tracked");
+  const wroteAbsent = await claudeMd.writeClaudeMdAfterCommit(ws, freshState({ checkpoints: [cp("first")] }), { ...noGit, changedFiles: ["a.txt"] });
+  check(wroteAbsent && readFileSync(md, "utf8").includes("first"), "absent CLAUDE.md is created after a commit");
+
+  // Untracked: still updated in place.
+  await claudeMd.writeClaudeMdAfterCommit(ws, freshState({ checkpoints: [cp("second")] }), noGit);
+  check(readFileSync(md, "utf8").includes("second"), "untracked CLAUDE.md is updated after a commit");
+
+  // Committed: a commit snapshot leaves it untouched and the tree clean.
+  git("add CLAUDE.md"); git('commit -q -m "share context"');
+  check(await claudeMd.isClaudeMdTracked(ws) === true, "committed CLAUDE.md is tracked");
+  const before = readFileSync(md, "utf8");
+  const wroteTracked = await claudeMd.writeClaudeMdAfterCommit(ws, freshState({ checkpoints: [cp("third")] }), { ...noGit, branch: "other", changedFiles: ["b.txt"] });
+  check(!wroteTracked && readFileSync(md, "utf8") === before, "committed CLAUDE.md is not rewritten by a commit snapshot");
+  check(git("status --porcelain").trim() === "", "git status is clean after the commit snapshot", git("status --porcelain"));
+
+  // Manual updates still write it.
+  claudeMd.writeClaudeMd(ws, freshState({ checkpoints: [cp("manual")] }), noGit);
+  check(readFileSync(md, "utf8").includes("manual"), "manual update still writes a committed CLAUDE.md");
+  try { rmSync(ws, { recursive: true, force: true }); } catch {}
+}
+
 console.log("\n[commit-watcher] reflog actions: local commits fire, checkouts and pulls do not");
 {
   const { isLocalCommitEntry, parseReflogLine } = require(join(REPO, "dist/core/git/commitWatcher.js"));

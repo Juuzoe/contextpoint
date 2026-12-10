@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { execFile } from "child_process";
 import { CheckpointState, GitContext } from "./state/types";
 
 const CLAUDE_MD = "CLAUDE.md";
@@ -152,4 +153,33 @@ export function writeClaudeMd(root: string, state: CheckpointState, git: GitCont
   } catch {
     // Non-fatal: missing perms shouldn't break the compile/save flow.
   }
+}
+
+// Whether Git tracks CLAUDE.md. When Git can't answer, assume it does: a
+// skipped write is harmless, a dirtied shared file is not.
+export function isClaudeMdTracked(root: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["ls-files", "--", CLAUDE_MD],
+      { cwd: root, timeout: 3000, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } },
+      (err, stdout) => resolve(err ? true : stdout.toString().trim() !== "")
+    );
+  });
+}
+
+// Used by the automatic snapshot on every commit. A committed CLAUDE.md is
+// shared with the team, so a commit must not rewrite it with a new
+// checkpoint, branch and changed files: that leaves the tree dirty right after
+// every commit and invites merge conflicts. The checkpoint stays in
+// .contextpoint/state.json; manual commands still refresh the file.
+// Returns true when the file was (re)written.
+export async function writeClaudeMdAfterCommit(
+  root: string,
+  state: CheckpointState,
+  git: GitContext
+): Promise<boolean> {
+  if (await isClaudeMdTracked(root)) return false;
+  writeClaudeMd(root, state, git);
+  return true;
 }
