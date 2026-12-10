@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { callClaude } from "../core/ai/claude";
+import { callClaude, ClaudeError, ClaudeResult } from "../core/ai/claude";
 import { getApiKey } from "./setApiKey";
 
 export interface LastAsk {
@@ -9,6 +9,8 @@ export interface LastAsk {
   inputTokens?: number;
   outputTokens?: number;
   truncated?: boolean;
+  // Set when the reply stopped partway (cancelled or failed): says why `text` is incomplete.
+  incomplete?: string;
   at: string;
   // Folder the request was sent from, so another folder doesn't show the reply.
   root?: string;
@@ -16,6 +18,11 @@ export interface LastAsk {
 
 export const CUT_OFF_NOTICE =
   "Reply cut off: it reached the output token limit, so this answer is incomplete.";
+export const CANCELLED_NOTICE =
+  "Reply stopped: you cancelled it, so this answer is incomplete.";
+export function interruptedNotice(reason: string): string {
+  return `Reply interrupted, so this answer is incomplete. ${reason}`;
+}
 
 let lastAsk: LastAsk | null = null;
 let pending = false;
@@ -51,20 +58,39 @@ export async function askClaudeApi(
   pending = true;
   refresh();
 
-  let result;
+  // The reply streams into the output channel as it arrives.
+  const model = getModel();
+  channel.clear();
+  channel.appendLine(`# claude response (${model?.trim() || "default model"})`);
+  channel.appendLine("");
+  channel.show(true);
+
+  let result: ClaudeResult | ClaudeError;
   try {
-    result = await callClaude(prompt, apiKey, {
-      model: getModel(),
-      system:
-        "You are assisting an engineer inside their editor. The user has compiled the context above using Contextpoint. Be concise, technical, and direct. Skip preamble.",
-    });
+    result = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: "Claude is replying", cancellable: true },
+      (_progress, token) => {
+        // Cancelling aborts the HTTP request itself, so the stream stops.
+        const controller = new AbortController();
+        token.onCancellationRequested(() => controller.abort());
+        return callClaude(prompt, apiKey, {
+          model,
+          signal: controller.signal,
+          onText: (t) => channel.append(t),
+          system:
+            "You are assisting an engineer inside their editor. The user has compiled the context above using Contextpoint. Be concise, technical, and direct. Skip preamble.",
+        });
+      }
+    );
   } catch (e: any) {
     // Never leave `pending` stuck true — that strands the button on "sending...".
-    result = { ok: false as const, message: `Unexpected error: ${e?.message ?? String(e)}` };
+    result = { ok: false, kind: "api", message: `Unexpected error: ${e?.message ?? String(e)}` };
   } finally {
     pending = false;
   }
 
+  const at = new Date().toISOString();
+  channel.appendLine("");
   if (result.ok) {
     lastAsk = {
       ok: true,
@@ -73,23 +99,28 @@ export async function askClaudeApi(
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
       truncated: result.truncated,
-      at: new Date().toISOString(),
+      at,
       root,
     };
     onDelivered?.();
-    channel.clear();
-    channel.appendLine(`# claude response (${result.model})`);
-    channel.appendLine(`# tokens: ${result.inputTokens} in / ${result.outputTokens} out`);
     channel.appendLine("");
-    channel.appendLine(result.text);
+    channel.appendLine(`# ${result.model} · tokens: ${result.inputTokens} in / ${result.outputTokens} out`);
     // At the end, where the answer breaks off.
-    if (result.truncated) {
-      channel.appendLine("");
-      channel.appendLine(`# ${CUT_OFF_NOTICE}`);
-    }
-    channel.show(true);
+    if (result.truncated) channel.appendLine(`# ${CUT_OFF_NOTICE}`);
+  } else if (result.partialText) {
+    // Keep what already arrived, marked as incomplete.
+    const notice = result.kind === "cancelled" ? CANCELLED_NOTICE : interruptedNotice(result.message);
+    lastAsk = { ok: true, text: result.partialText, model: result.model, incomplete: notice, at, root };
+    channel.appendLine("");
+    channel.appendLine(`# ${notice}`);
+  } else if (result.kind === "cancelled") {
+    // The user stopped it themselves: no error to report. Drop the older
+    // reply so it can't pass for the answer to this prompt.
+    lastAsk = null;
+    channel.appendLine("# Request cancelled.");
   } else {
-    lastAsk = { ok: false, text: result.message, at: new Date().toISOString(), root };
+    lastAsk = { ok: false, text: result.message, at, root };
+    channel.appendLine(`# ${result.message}`);
   }
 
   refresh();

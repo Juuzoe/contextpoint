@@ -27,12 +27,21 @@ const vscodeMock = {
     asRelativePath: (u) => u,
   },
   RelativePattern: class {},
+  ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
   // Real URI implementation — a naive mock is exactly what hid the original
   // double-encoding bug.
   Uri: { parse: (s) => URI.parse(s), from: (o) => URI.from(o) },
   commands: { registerCommand: () => ({ dispose: () => {} }), executeCommand: async () => {} },
   window: {
-    createOutputChannel: () => ({ clear: () => {}, appendLine: () => {}, show: () => {} }),
+    createOutputChannel: () => ({ clear: () => {}, append: () => {}, appendLine: () => {}, show: () => {} }),
+    // Cancellable progress: tests call observations.cancelProgress() to press "Cancel".
+    withProgress: async (_opts, task) => {
+      const listeners = [];
+      const token = { onCancellationRequested: (f) => { listeners.push(f); return { dispose: () => {} }; } };
+      observations.progressOpts = _opts;
+      observations.cancelProgress = () => listeners.forEach((f) => f());
+      return task({ report: () => {} }, token);
+    },
     showInformationMessage: async (m) => { observations.infoMessages.push(m); return undefined; },
     showWarningMessage: async (m) => { observations.warningMessages.push(m); return undefined; },
     showErrorMessage: (m) => { observations.errorMessages.push(m); },
@@ -77,7 +86,37 @@ function mockContext(provider, apiKey) {
     subscriptions: [], extensionUri: URI.parse(REPO),
   };
 }
-const channel = { clear: () => {}, appendLine: () => {}, show: () => {} };
+const channel = { clear: () => {}, append: () => {}, appendLine: () => {}, show: () => {} };
+
+// Server-sent events body, shaped like the Messages API streaming format.
+const sseEvent = (ev) => `event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`;
+function sseBody({ content = [], stop_reason, usage = {}, model = "claude-sonnet-5" }) {
+  const events = [{ type: "message_start", message: { model, usage: { input_tokens: usage.input_tokens ?? 0, output_tokens: 1 } } }];
+  content.forEach((c, index) => {
+    events.push({ type: "content_block_start", index, content_block: { type: c.type, text: "" } });
+    if (c.type === "text") events.push({ type: "content_block_delta", index, delta: { type: "text_delta", text: c.text } });
+    events.push({ type: "content_block_stop", index });
+  });
+  events.push({ type: "message_delta", delta: { stop_reason }, usage: { output_tokens: usage.output_tokens ?? 0 } });
+  events.push({ type: "message_stop" });
+  return events.map(sseEvent).join("");
+}
+const sseResponse = (reply) => new Response(sseBody(reply), { status: 200, headers: { "content-type": "text/event-stream" } });
+// A stream the test feeds by hand. Aborting the request errors the body,
+// just as undici does.
+function liveStream(signal) {
+  let ctl;
+  const body = new ReadableStream({ start(c) { ctl = c; } });
+  signal?.addEventListener("abort", () => { try { ctl.error(new DOMException("aborted", "AbortError")); } catch {} });
+  const enc = new TextEncoder();
+  return {
+    response: new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    push: (ev) => ctl.enqueue(enc.encode(sseEvent(ev))),
+    close: () => ctl.close(),
+  };
+}
+const textDelta = (text) => ({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } });
+const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 const refresh = () => {};
 
 // The invariant that matters: the FULL, RAW prompt reaches the clipboard, and
@@ -167,10 +206,10 @@ let reply, sentBody;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (_url, init) => {
   sentBody = JSON.parse(init.body);
-  return new Response(JSON.stringify(reply), { status: 200 });
+  return sseResponse(reply);
 };
 const output = [];
-const apiChannel = { clear: () => { output.length = 0; }, appendLine: (l) => output.push(l), show: () => {} };
+const apiChannel = { clear: () => { output.length = 0; }, append: (t) => output.push(t), appendLine: (l) => output.push(l), show: () => {} };
 const sidebar = new ContextpointSidebarProvider(WS, URI.parse(REPO));
 sidebar.aiProvider = "api";
 const askApi = async (stopReason, content = [{ type: "text", text: "partial answer" }]) => {
@@ -182,6 +221,8 @@ const noticed = (s) => s.includes("Reply cut off");
 
 let html = await askApi("max_tokens");
 check(sentBody.model === "claude-sonnet-5", "unset model falls back to the default");
+check(sentBody.stream === true, "request asks for a streamed reply");
+check(sentBody.max_tokens === 4096, "token limit unchanged");
 check(noticed(html), "max_tokens: sidebar shows the cut-off notice");
 check(noticed(output.join("\n")), "max_tokens: output channel shows the cut-off notice");
 
@@ -214,9 +255,9 @@ check(getLastSend() === null, "network error: no last-send line");
 
 // Successful send with git state untouched: the refresh that shows the
 // reply must already show the new last-send line and saved total.
-globalThis.fetch = async () => new Response(JSON.stringify({
+globalThis.fetch = async () => sseResponse({
   content: [{ type: "text", text: "freshanswer42" }], stop_reason: "end_turn", usage: { input_tokens: 50, output_tokens: 5 },
-}), { status: 200 });
+});
 const renders = [];
 const renderRefresh = () => renders.push(sidebar["getHtml"]({ cspSource: "self" }));
 await send(WS, mockContext("api", "test-key"), apiChannel, renderRefresh);
@@ -230,6 +271,119 @@ check(replyRenders.length > 0, "sidebar re-rendered with the reply");
 check(replyRenders.every((h) => h.includes(`~${formatTokens(getLastSend().promptTokens)} tok sent`) && h.includes(totalLine)),
   "every render showing the reply shows the new last-send line and estimated total");
 check(!("calibration" in ledgerAfterOk), "real usage does not feed a calibration factor");
+
+console.log("\n[flow] provider=api, streaming + cancelling");
+const { isAskPending, CANCELLED_NOTICE } = require(join(REPO, "dist/commands/askClaude.js"));
+const { callClaude } = require(join(REPO, "dist/core/ai/claude.js"));
+let live, fetchSignal;
+globalThis.fetch = async (_url, init) => { fetchSignal = init.signal; live = liveStream(init.signal); return live.response; };
+const startSend = () => { live = undefined; return send(WS, mockContext("api", "test-key"), apiChannel, refresh); };
+const waitForFetch = async () => { for (let i = 0; i < 200 && !live; i++) await tick(5); };
+
+// Text shows up while the reply is still streaming.
+resetObs();
+let inFlight = startSend();
+await waitForFetch();
+live.push({ type: "message_start", message: { model: "claude-sonnet-5", usage: { input_tokens: 7 } } });
+live.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+live.push(textDelta("firstchunk "));
+await tick();
+check(output.join("").includes("firstchunk"), "streamed text reaches the output channel before the reply ends");
+check(isAskPending(), "request still in progress while streaming");
+check(observations.progressOpts?.cancellable === true, "progress notification offers Cancel");
+live.push(textDelta("secondchunk"));
+live.push({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 4 } });
+live.push({ type: "message_stop" });
+live.close();
+await inFlight;
+check(getLastAsk().ok && getLastAsk().text === "firstchunk secondchunk", "complete streamed reply stored in full");
+check(getLastAsk().inputTokens === 7 && getLastAsk().outputTokens === 4, "token usage read from the stream");
+check(!getLastAsk().incomplete, "complete reply: not marked incomplete");
+
+// Cancel partway: request aborted, partial text kept and marked, no error.
+resetObs();
+const ledgerBeforeCancel = readLedger();
+inFlight = startSend();
+await waitForFetch();
+live.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+live.push(textDelta("halfway there"));
+await tick();
+observations.cancelProgress();
+await inFlight;
+check(fetchSignal.aborted, "cancel aborts the underlying request");
+check(!isAskPending(), "cancel clears the pending state");
+check(getLastAsk()?.text === "halfway there", "cancel keeps the text already received");
+check(getLastAsk()?.incomplete === CANCELLED_NOTICE, "cancelled partial reply is marked incomplete");
+html = sidebar["getHtml"]({ cspSource: "self" });
+check(html.includes(CANCELLED_NOTICE) && html.includes("halfway there"), "sidebar shows partial text with the incomplete notice");
+check(!html.includes(">error<"), "sidebar shows no error for a cancel");
+check(output.join("").includes(CANCELLED_NOTICE), "output channel marks the partial reply incomplete");
+check(observations.errorMessages.length === 0, "cancel shows no error message");
+check(JSON.stringify(readLedger()) === JSON.stringify(ledgerBeforeCancel), "cancelled request: ledger unchanged");
+
+// Cancel before any text: nothing to show, still no error.
+resetObs();
+inFlight = startSend();
+await waitForFetch();
+observations.cancelProgress();
+await inFlight;
+check(fetchSignal.aborted, "cancel before text aborts the request");
+check(getLastAsk() === null, "cancel before text: no error and no stale reply");
+check(observations.errorMessages.length === 0, "cancel before text shows no error message");
+
+// Failure partway: partial text kept and marked incomplete.
+inFlight = startSend();
+await waitForFetch();
+live.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+live.push(textDelta("got this far"));
+live.push({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } });
+await inFlight;
+check(getLastAsk()?.text === "got this far", "mid-stream error keeps the text already received");
+check(/incomplete/.test(getLastAsk()?.incomplete ?? "") && getLastAsk().incomplete.includes("Overloaded"),
+  "mid-stream error is marked incomplete with the reason");
+
+// Connection drops partway.
+inFlight = startSend();
+await waitForFetch();
+live.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+live.push(textDelta("dropped"));
+live.close();
+await inFlight;
+check(getLastAsk()?.text === "dropped" && /incomplete/.test(getLastAsk().incomplete ?? ""), "dropped connection keeps partial text, marked incomplete");
+
+console.log("\n[flow] idle timeout");
+// A reply that keeps streaming outlives the idle window.
+globalThis.fetch = async (_url, init) => {
+  const s = liveStream(init.signal);
+  (async () => {
+    s.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    for (let i = 0; i < 6; i++) { await tick(30); s.push(textDelta(`p${i} `)); }
+    s.push({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 6 } });
+    s.push({ type: "message_stop" });
+    s.close();
+  })();
+  return s.response;
+};
+let r = await callClaude("hi", "k", { idleTimeoutMs: 80 });
+check(r.ok && r.text === "p0 p1 p2 p3 p4 p5 ", "a reply that keeps streaming is not cut off by the timeout");
+
+// A stalled stream ends with a clear error and keeps what arrived.
+globalThis.fetch = async (_url, init) => {
+  const s = liveStream(init.signal);
+  s.push({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+  s.push(textDelta("stuck"));
+  return s.response;
+};
+r = await callClaude("hi", "k", { idleTimeoutMs: 50 });
+check(!r.ok && r.kind === "network" && /No response from Claude/.test(r.message), "stalled stream ends with a clear timeout error");
+check(r.partialText === "stuck", "stalled stream keeps the text already received");
+
+// No headers at all.
+globalThis.fetch = (_url, init) => new Promise((_, reject) => {
+  init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+});
+r = await callClaude("hi", "k", { idleTimeoutMs: 50 });
+check(!r.ok && r.kind === "network" && /No response from Claude/.test(r.message), "stalled connection ends with a clear timeout error");
 globalThis.fetch = realFetch;
 
 rmSync(WS, { recursive: true, force: true });

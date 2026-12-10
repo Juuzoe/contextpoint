@@ -346,13 +346,17 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 
     const respBlock = isApi && ask
       ? (() => {
+          // A cut-short stream has no final token counts to show.
           const meta = ask.ok
-            ? `${esc(ask.model ?? "")}  &middot;  ${ask.inputTokens ?? 0}/${ask.outputTokens ?? 0} tok`
+            ? ask.incomplete
+              ? esc(ask.model ?? "")
+              : `${esc(ask.model ?? "")}  &middot;  ${ask.inputTokens ?? 0}/${ask.outputTokens ?? 0} tok`
             : "error";
           const cls = ask.ok ? "resp" : "resp err";
           // Above the text: the reply box scrolls, so a footer could be missed.
-          const cutOff = ask.truncated
-            ? `<div class="resp-cutoff" role="status">${esc(CUT_OFF_NOTICE)}</div>`
+          const notice = ask.truncated ? CUT_OFF_NOTICE : ask.incomplete;
+          const cutOff = notice
+            ? `<div class="resp-cutoff" role="status">${esc(notice)}</div>`
             : "";
           return `
             <div class="${cls}">
