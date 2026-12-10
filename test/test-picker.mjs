@@ -206,5 +206,49 @@ console.log("\n[fix2f] desktop and browser still route");
   }
 }
 
+console.log("\n[fix3] activation never opens the picker; the first send does");{
+  const ws = mkRepo(true);
+  const storage = mkRepo(false);
+  const commands = {};
+  const opened = [];
+  const disposable = () => ({ dispose: () => {} });
+  vscodeMock.workspace.workspaceFolders = [{ name: "ws", uri: { fsPath: ws, toString: () => ws } }];
+  vscodeMock.workspace.onDidChangeWorkspaceFolders = disposable;
+  vscodeMock.window.onDidChangeWindowState = disposable;
+  vscodeMock.window.createStatusBarItem = () => ({ show: () => {}, hide: () => {}, dispose: () => {} });
+  vscodeMock.StatusBarAlignment = { Left: 1 };
+  vscodeMock.commands.registerCommand = (id, fn) => { commands[id] = fn; return disposable(); };
+  vscodeMock.env.openExternal = async (uri) => { opened.push(String(uri)); return true; };
+
+  const { activate } = require(join(REPO, "dist/extension.js"));
+  const gs = new Map();
+  const context = {
+    subscriptions: [],
+    globalState: { get: (k) => gs.get(k), update: async (k, v) => { gs.set(k, v); } },
+    workspaceState: { get: () => undefined, update: async () => {} },
+    secrets: { get: async () => undefined },
+    extensionUri: vscodeMock.Uri.parse(REPO),
+    extensionPath: REPO,
+    globalStorageUri: { fsPath: storage },
+  };
+
+  quickPickCalls.length = 0;
+  quickPickReturns = [{ value: "subscription" }, { value: "browser" }];
+  await activate(context);
+  check(quickPickCalls.length === 0, "no picker on activation", `shown ${quickPickCalls.length}`);
+
+  await commands["contextpoint.send"]();
+  check(quickPickCalls.length === 2, "first send opens the picker", `shown ${quickPickCalls.length}`);
+  check(gs.get("contextpoint.aiProvider") === "browser", "choice saved");
+  check(opened.length === 1 && opened[0].includes("claude.ai"), "chosen provider handles that message", "opened: " + opened);
+
+  await commands["contextpoint.send"]();
+  check(quickPickCalls.length === 2, "later sends don't ask again", `shown ${quickPickCalls.length}`);
+
+  context.subscriptions.forEach((d) => d.dispose?.()); // the mock output channel has none
+  await rm(ws, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await rm(storage, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+}
+
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);
 process.exit(fail ? 1 : 0);

@@ -51,7 +51,6 @@ export async function activate(context: vscode.ExtensionContext) {
   // The folder in use. Undefined when the window has no folder open.
   let root: string | undefined;
   let session: vscode.Disposable | undefined;
-  let askedForProvider = false;
 
   // Commands both re-render AND kick an async git refresh, so the changed-
   // files list tracks the working tree instead of freezing at first paint.
@@ -174,13 +173,6 @@ export async function activate(context: vscode.ExtensionContext) {
         provider.hydrate();
         provider.refresh();
       }).catch(() => {});
-    }
-
-    // First-run AI provider picker. If "Decide later" or dismissed, we'll
-    // ask again on the next activation.
-    if (!askedForProvider && getProvider(context) === undefined) {
-      askedForProvider = true;
-      chooseProvider(context).then(refreshKey);
     }
 
     // Branch change → warn, rewrite CLAUDE.md with new git state, refresh.
