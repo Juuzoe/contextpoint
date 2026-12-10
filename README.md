@@ -120,6 +120,8 @@ State sits in `.contextpoint/state.json` at your project root. Add `.contextpoin
 
 Contextpoint never creates that file silently. The first time you open a git repo that has commits but no saved state, it asks first: **Create**, **Create and add to .gitignore**, or **Not in this repo**, which stops the question for that workspace.
 
+When you start a task yourself in a repo that doesn't ignore `.contextpoint`, the extension offers to add it to `.gitignore`. The `start_task` tool mentions it in its reply.
+
 `CLAUDE.md` lands in the project root too. Commit that one if you want your team to share the context.
 
 ## Development

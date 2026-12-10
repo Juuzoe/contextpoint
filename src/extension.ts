@@ -1,6 +1,4 @@
 import * as vscode from "vscode";
-import fs from "fs";
-import path from "path";
 import { startTask }     from "./commands/startTask";
 import { renameTask }    from "./commands/renameTask";
 import { addConstraint } from "./commands/addConstraint";
@@ -28,23 +26,12 @@ import {
 import { watchBranch } from "./core/git/watcher";
 import { watchCommits } from "./core/git/commitWatcher";
 import { watchState } from "./core/state/watcher";
+import { ensureGitignored } from "./core/git/ignore";
 import { writeClaudeMd } from "./core/claudeMd";
 
 const DECLINED_KEY = "contextpoint.declinedStateFile";
 // URI of the folder the user picked in a multi-root workspace.
 const FOLDER_KEY = "contextpoint.activeFolder";
-
-// Append `.contextpoint/` to the repo's .gitignore unless it's already covered.
-function ensureGitignored(root: string) {
-  const file = path.join(root, ".gitignore");
-  const current = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-  const covered = current
-    .split(/\r?\n/)
-    .some((l) => [".contextpoint", ".contextpoint/", "/.contextpoint", "/.contextpoint/"].includes(l.trim()));
-  if (covered) return;
-  const sep = current === "" || current.endsWith("\n") ? "" : "\n";
-  fs.writeFileSync(file, `${current}${sep}.contextpoint/\n`);
-}
 
 // Contextpoint keeps its state inside a folder, so most commands need one.
 async function explainNoFolder(): Promise<void> {

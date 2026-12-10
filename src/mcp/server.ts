@@ -16,6 +16,7 @@ import {
   ArchiveResult,
 } from "../core/state/store";
 import { getGitContext, getAutoContext, getDiffSince } from "../core/git/context";
+import { needsGitignore } from "../core/git/ignore";
 import { compile } from "../core/compiler/compile";
 import { writeClaudeMd } from "../core/claudeMd";
 import { findNearDuplicate } from "../core/state/dedupe";
@@ -352,7 +353,10 @@ export function createServer(): Server {
               : archived.kind === "backedUp"
                 ? ` The old state.json could not be read; its original contents were backed up to ${archived.path}.`
                 : "";
-          return text(`Task started: ${goal}${note}`);
+          const ignoreNote = (await needsGitignore(root))
+            ? " Note: Git does not ignore .contextpoint/ here, so task notes, failed attempts and archives could be committed. Ask the user before adding .contextpoint/ to .gitignore."
+            : "";
+          return text(`Task started: ${goal}${note}${ignoreNote}`);
         }
 
         case "complete_task": {

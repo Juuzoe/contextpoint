@@ -1,6 +1,27 @@
 import * as vscode from "vscode";
 import { initState, loadState, loadStateEx, archiveForNewTask, saveState, getAutoContextAsync, getGitContextAsync } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { ensureGitignored, needsGitignore } from "../core/git/ignore";
+
+async function offerGitignore(root: string): Promise<void> {
+  if (!(await needsGitignore(root))) return;
+  const add = "Add to .gitignore";
+  // Not awaited: the task has started, and the caller shouldn't wait to refresh.
+  void vscode.window.showInformationMessage(
+    "Git doesn't ignore .contextpoint here, so your task notes could be committed.",
+    add,
+    "Not now"
+  ).then((choice) => {
+    if (choice !== add) return;
+    try {
+      ensureGitignored(root);
+    } catch {
+      vscode.window.showWarningMessage(
+        "Contextpoint couldn't update .gitignore. Add .contextpoint/ to it yourself."
+      );
+    }
+  });
+}
 
 export async function startTask(root: string, prefill?: string): Promise<void> {
   const { state: existing } = loadStateEx(root);
@@ -53,4 +74,5 @@ export async function startTask(root: string, prefill?: string): Promise<void> {
       ? `Contextpoint started: ${goal} (previous task archived to ${archived.path})`
       : `Contextpoint started: ${goal}`
   );
+  await offerGitignore(root);
 }
