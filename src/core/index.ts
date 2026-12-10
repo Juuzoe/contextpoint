@@ -1,4 +1,6 @@
 export { initState, loadState, loadStateEx, backupCorruptState, archiveForNewTask, saveState, mutateState } from "./state/store";
+export { listArchivedTasks, restoreArchivedTask, describeArchivedTask } from "./state/archive";
+export type { ArchivedTask, RestoreResult } from "./state/archive";
 export { getGitContext, getAutoContext, getGitContextAsync, getAutoContextAsync, getDiffSince } from "./git/context";
 export { getCachedGit, refreshGit, readBranchFast } from "./git/cache";
 export { compile } from "./compiler/compile";

@@ -45,6 +45,7 @@ Restart Claude Code and it can call:
 | `get_context` | Reads the compiled context. If nothing changed since the last call, the server answers with one line instead of the full prompt. `force:true` overrides; `max_tokens` trims to a budget. |
 | `get_changes_since_checkpoint` | Catches up after a break: commits and files since the last snapshot, plus a warning when you're on a different branch than the snapshot. |
 | `start_task` / `complete_task` | Begins or finishes a task from inside Claude Code. |
+| `list_archived_tasks` / `restore_archived_task` | Lists archived tasks and makes one current again. The current task is archived first. |
 | `add_constraint`, `add_note`, `add_failed_attempt`, `add_non_goal` | Writes context back mid-session. The server spots near-duplicates and skips them. |
 | `add_important_file` | Marks a file as central to the task. |
 | `remove_item` | Prunes context that no longer applies, so it stops costing tokens in future prompts. |
@@ -103,6 +104,7 @@ From the panel or `Ctrl+Shift+P`:
 | `Contextpoint: Compile Prompt` | |
 | `Contextpoint: Start New Task` | |
 | `Contextpoint: Rename Task` | |
+| `Contextpoint: Browse Archived Tasks` | restores an archived task |
 | `Contextpoint: Add Constraint` | |
 | `Contextpoint: Add Note` | |
 | `Contextpoint: Add Failed Attempt` | |

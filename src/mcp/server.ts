@@ -15,6 +15,7 @@ import {
   archiveForNewTask,
   ArchiveResult,
 } from "../core/state/store";
+import { listArchivedTasks, restoreArchivedTask, describeArchivedTask } from "../core/state/archive";
 import { getGitContext, getAutoContext, getDiffSince } from "../core/git/context";
 import { needsGitignore } from "../core/git/ignore";
 import { compile } from "../core/compiler/compile";
@@ -69,6 +70,28 @@ const TOOLS = [
         goal: { type: "string", description: "What is being built or fixed" },
       },
       required: ["goal"],
+    },
+  },
+  {
+    name: "list_archived_tasks",
+    description:
+      "List tasks archived in .contextpoint/archive/ (newest first), with each one's ID, goal, status, archive time and item counts. Pass an ID to restore_archived_task to bring one back.",
+    inputSchema: {
+      type: "object",
+      properties: { root: ROOT_PROP },
+    },
+  },
+  {
+    name: "restore_archived_task",
+    description:
+      "Make an archived task the current task again. The current task is archived first, so nothing is lost. Get IDs from list_archived_tasks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        root: ROOT_PROP,
+        archive_id: { type: "string", description: "ID from list_archived_tasks" },
+      },
+      required: ["archive_id"],
     },
   },
   {
@@ -357,6 +380,33 @@ export function createServer(): Server {
             ? " Note: Git does not ignore .contextpoint/ here, so task notes, failed attempts and archives could be committed. Ask the user before adding .contextpoint/ to .gitignore."
             : "";
           return text(`Task started: ${goal}${note}${ignoreNote}`);
+        }
+
+        case "list_archived_tasks": {
+          const tasks = listArchivedTasks(root);
+          if (!tasks.length) {
+            return text(`No archived tasks at ${root}. Starting a new task archives the current one.`);
+          }
+          return text(
+            `${tasks.length} archived task${tasks.length === 1 ? "" : "s"}, newest first:\n` +
+              tasks.map((t) => `- ${t.id}: ${describeArchivedTask(t)}`).join("\n")
+          );
+        }
+
+        case "restore_archived_task": {
+          const id = String(a.archive_id ?? "").trim();
+          if (!id) return errText("Missing 'archive_id'. Call list_archived_tasks for IDs.");
+          const result = restoreArchivedTask(root, id);
+          if (!result.ok) return errText(result.error);
+          writeClaudeMd(root, result.state, getGitContext(root));
+          const prev = result.previous;
+          const note =
+            prev.kind === "archived"
+              ? ` Previous task "${prev.state.taskGoal}" (${prev.state.status}) archived to ${prev.path}.`
+              : prev.kind === "backedUp"
+                ? ` The old state.json could not be read; its original contents were backed up to ${prev.path}.`
+                : "";
+          return text(`Task restored: ${result.state.taskGoal} (${result.state.status}).${note}`);
         }
 
         case "complete_task": {

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { startTask }     from "./commands/startTask";
 import { renameTask }    from "./commands/renameTask";
+import { browseArchive } from "./commands/browseArchive";
 import { addConstraint } from "./commands/addConstraint";
 import { addNote }       from "./commands/addNote";
 import { addFailed }     from "./commands/addFailed";
@@ -283,6 +284,7 @@ export async function activate(context: vscode.ExtensionContext) {
     ),
     vscode.commands.registerCommand("contextpoint.startTask",     withRoot((r, value?: string) => startTask(r, value).then(refresh))),
     vscode.commands.registerCommand("contextpoint.renameTask",    withRoot((r, value?: string) => renameTask(r, value).then(refresh))),
+    vscode.commands.registerCommand("contextpoint.browseArchive", withRoot((r, id?: string) => browseArchive(r, id).then(refresh))),
     vscode.commands.registerCommand("contextpoint.addConstraint", withRoot((r, value?: string) => addConstraint(r, value).then(refresh))),
     vscode.commands.registerCommand("contextpoint.addNote",       withRoot((r, value?: string) => addNote(r, value).then(refresh))),
     vscode.commands.registerCommand("contextpoint.addFailed",     withRoot((r, value?: string) => addFailed(r, value).then(refresh))),

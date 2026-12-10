@@ -51,35 +51,39 @@ export function loadStateEx(root: string): LoadResult {
   const p = getStatePath(root);
   if (!fs.existsSync(p)) return { state: null, corrupt: false };
 
+  const state = parseStateText(fs.readFileSync(p, "utf8"));
+  return state ? { state, corrupt: false } : { state: null, corrupt: true };
+}
+
+// Parse and normalize the text of a state file (state.json or an archived
+// copy). Returns null when it is not a JSON object.
+export function parseStateText(text: string): CheckpointState | null {
   let raw: unknown;
   try {
     // strip a UTF-8 BOM (PowerShell Out-File, old Notepad) before parsing.
-    raw = JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, ""));
+    raw = JSON.parse(text.replace(/^﻿/, ""));
   } catch {
-    return { state: null, corrupt: true };
+    return null;
   }
-  if (!raw || typeof raw !== "object") return { state: null, corrupt: true };
+  if (!raw || typeof raw !== "object") return null;
 
   const s = raw as Partial<CheckpointState>;
   return {
-    corrupt: false,
-    state: {
-      version: s.version ?? 1,
-      taskId: typeof s.taskId === "string" ? s.taskId : `task_${Date.now()}`,
-      taskGoal: typeof s.taskGoal === "string" ? s.taskGoal : "",
-      status: s.status === "paused" || s.status === "done" ? s.status : "active",
-      createdAt: typeof s.createdAt === "string" ? s.createdAt : new Date().toISOString(),
-      updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : new Date().toISOString(),
-      branch: typeof s.branch === "string" ? s.branch : undefined,
-      lastCommit: typeof s.lastCommit === "string" ? s.lastCommit : undefined,
-      autoDetected: s.autoDetected === true ? true : undefined,
-      constraints: strArr(s.constraints),
-      nonGoals: strArr(s.nonGoals),
-      notes: strArr(s.notes),
-      failedAttempts: strArr(s.failedAttempts),
-      importantFiles: strArr(s.importantFiles),
-      checkpoints: checkpointArr(s.checkpoints),
-    },
+    version: s.version ?? 1,
+    taskId: typeof s.taskId === "string" ? s.taskId : `task_${Date.now()}`,
+    taskGoal: typeof s.taskGoal === "string" ? s.taskGoal : "",
+    status: s.status === "paused" || s.status === "done" ? s.status : "active",
+    createdAt: typeof s.createdAt === "string" ? s.createdAt : new Date().toISOString(),
+    updatedAt: typeof s.updatedAt === "string" ? s.updatedAt : new Date().toISOString(),
+    branch: typeof s.branch === "string" ? s.branch : undefined,
+    lastCommit: typeof s.lastCommit === "string" ? s.lastCommit : undefined,
+    autoDetected: s.autoDetected === true ? true : undefined,
+    constraints: strArr(s.constraints),
+    nonGoals: strArr(s.nonGoals),
+    notes: strArr(s.notes),
+    failedAttempts: strArr(s.failedAttempts),
+    importantFiles: strArr(s.importantFiles),
+    checkpoints: checkpointArr(s.checkpoints),
   };
 }
 

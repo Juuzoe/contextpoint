@@ -132,6 +132,7 @@ function helpHtml(webview: vscode.Webview): string {
       <li><code>get_context</code>: read your compiled context (answers with one line if nothing changed, so repeat calls cost almost nothing)</li>
       <li><code>get_changes_since_checkpoint</code>: catch up after a break: commits and files since the last snapshot</li>
       <li><code>start_task</code> / <code>complete_task</code>: begin or finish a task from inside Claude Code</li>
+      <li><code>list_archived_tasks</code> / <code>restore_archived_task</code>: list archived tasks and make one current again</li>
       <li><code>add_constraint</code>, <code>add_note</code>, <code>add_failed_attempt</code>, <code>add_non_goal</code>, <code>add_important_file</code>: save what it learns as it works. Contextpoint spots near-duplicates and skips them.</li>
       <li><code>remove_item</code>: prune context that no longer applies</li>
       <li><code>save_checkpoint</code>: snapshot progress so the next session resumes for free</li>

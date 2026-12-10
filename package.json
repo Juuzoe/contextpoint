@@ -51,6 +51,10 @@
         "title": "Contextpoint: Rename Task"
       },
       {
+        "command": "contextpoint.browseArchive",
+        "title": "Contextpoint: Browse Archived Tasks"
+      },
+      {
         "command": "contextpoint.send",
         "title": "Contextpoint: Send to Claude"
       },

@@ -6,6 +6,8 @@ import { getLastAsk, isAskPending, clearLastAsk, CUT_OFF_NOTICE } from "../comma
 import { getLastSend } from "../commands/send";
 import { addSavedItem, changeSavedItem } from "../commands/editItem";
 import { isItemKind } from "../core/state/store";
+import { listArchivedTasks } from "../core/state/archive";
+import { EMPTY_ARCHIVE_MESSAGE } from "../commands/browseArchive";
 
 function esc(s: string | null | undefined): string {
   return (s ?? "")
@@ -49,6 +51,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   private folderName: string | undefined;
   private multiRoot = false;
 
+  // The archived-tasks list is read from disk only while it is open.
+  public showArchive = false;
+
   constructor(
     private root: string | undefined,
     private readonly extensionUri: vscode.Uri
@@ -62,6 +67,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     this.multiRoot = multiRoot;
     if (changed) {
       this._autoSuggest = null;
+      this.showArchive = false;
       this.hydrate();
     }
     this.refresh();
@@ -123,6 +129,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
             await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path.join(this.root, msg.value)));
           }
           return;
+        case "toggleArchive": this.showArchive = !this.showArchive; break;
+        case "restoreArchived":
+          if (this.root && msg.value) {
+            await vscode.commands.executeCommand("contextpoint.browseArchive", msg.value);
+            this.showArchive = false;
+          }
+          break;
         case "openFolder":await vscode.commands.executeCommand("vscode.openFolder"); return;
         case "chooseFolder":  await vscode.commands.executeCommand("contextpoint.chooseFolder"); return;
         case "savePoint":     await vscode.commands.executeCommand("contextpoint.savePoint"); break;
@@ -430,10 +443,48 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       ? `<button class="folder-btn" data-cmd="chooseFolder" title="Contextpoint is using ${esc(root)}. Click to choose another folder.">folder: ${esc(this.folderName ?? root)} &#9662;</button>`
       : "";
 
+    const archiveButton = root
+      ? `<button class="folder-btn archive-btn" data-cmd="toggleArchive" title="Archived tasks">${this.showArchive ? "hide archived" : "archived"}</button>`
+      : "";
+
+    // ---- Archived tasks: listed only while open ----
+    const archiveSection = root && this.showArchive
+      ? (() => {
+          const tasks = listArchivedTasks(root);
+          const rows = tasks.length
+            ? tasks
+                .map((t) => {
+                  const meta = [
+                    t.status,
+                    `${t.archivedAt.slice(0, 16).replace("T", " ")} UTC`,
+                    t.branch ?? "",
+                    `${t.constraints} constraints`,
+                    `${t.checkpoints} snapshots`,
+                  ].filter(Boolean).map(esc).join(" &middot; ");
+                  return `
+          <div class="item archived">
+            <span class="item-text">${esc(t.taskGoal || "(untitled)")}<br /><span class="file-path">${meta}</span></span>
+            <button class="link" data-restore="${esc(t.id)}" title="Make this the current task. The current task is archived first.">restore</button>
+          </div>`;
+                })
+                .join("")
+            : `<div class="no-folder-text">${esc(EMPTY_ARCHIVE_MESSAGE)}</div>`;
+          return `
+        <div class="section archive-section">
+          <div class="label-row">
+            <span class="label">archived tasks</span>
+            <span class="badge">${tasks.length}</span>
+          </div>
+          ${rows}
+        </div>`;
+        })()
+      : "";
+
     // With no folder there is nowhere to keep a task, so say so instead.
     // The hidden input row stays because the page script expects it.
     const body = root
       ? [
+          archiveSection,
           headerSection,
           actionsSection,
           constraintsSection,
@@ -529,6 +580,8 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       text-overflow: ellipsis;
     }
     .folder-btn:hover { color: var(--vscode-editor-foreground); }
+    .archive-btn { margin-right: 6px; flex: none; }
+    .archived { border-color: #666; align-items: center; }
     .no-folder-text {
       font-size: 11px;
       color: var(--vscode-descriptionForeground);
@@ -891,6 +944,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
 <body>
   <div class="topbar">
     ${folderButton}
+    ${archiveButton}
     <button class="info-btn" data-cmd="showHelp" title="How Contextpoint works" aria-label="How Contextpoint works">i</button>
   </div>
   ${body}
@@ -1054,6 +1108,12 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     document.querySelectorAll('[data-open]').forEach((btn) => {
       btn.addEventListener('click', () => {
         vscode.postMessage({ command: 'openFile', value: btn.getAttribute('data-open') });
+      });
+    });
+
+    document.querySelectorAll('[data-restore]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        vscode.postMessage({ command: 'restoreArchived', value: btn.getAttribute('data-restore') });
       });
     });
 
