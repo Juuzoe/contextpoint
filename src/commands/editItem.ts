@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, saveState, mutateState, getGitContext } from "../core/index";
+import { loadState, mutateState, getGitContext } from "../core/index";
 import { addItem, changeItem, ItemKind } from "../core/state/store";
 import { writeClaudeMd } from "../core/claudeMd";
 
@@ -45,12 +45,12 @@ export async function changeSavedItem(
     if (ok !== "Delete") return;
   }
 
-  // Load after the modal: state.json may have changed while it was open.
-  const fresh = loadState(root);
-  if (!fresh || !changeItem(fresh, kind, index, text, newText)) {
+  // Load after the modal, under the state lock: state.json may have changed
+  // while it was open, and an MCP write must not land between load and save.
+  const updated = mutateState(root, (s) => changeItem(s, kind, index, text, newText));
+  if (!updated) {
     vscode.window.showWarningMessage(`Couldn't find that ${NAMES[kind]} — it may have changed.`);
     return;
   }
-  saveState(root, fresh);
-  writeClaudeMd(root, fresh, getGitContext(root));
+  writeClaudeMd(root, updated, getGitContext(root));
 }

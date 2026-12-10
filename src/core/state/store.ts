@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { CheckpointState, SavedCheckpoint } from "./types";
@@ -153,10 +154,237 @@ export function archiveForNewTask(root: string): ArchiveResult {
     : { kind: "archived", path: dest, state };
 }
 
+// ---- Cross-process write lock ----------------------------------------------
+// The extension and the MCP server are separate processes writing the same
+// state.json. Every write goes through a lock file created with O_EXCL ("wx"),
+// so a load-modify-save in one process can't interleave with another's and
+// silently drop its update. Everything here is synchronous because
+// mutateState/saveState are synchronous APIs.
+//
+// Removing a lock file is the dangerous step: "check it's still the stale lock,
+// then unlink" is two syscalls, and two waiters doing that at once can delete a
+// lock a third process just took. So nobody unlinks a lock file without first
+// creating, with O_EXCL, a claim file named after that exact lock instance
+// (its token, or its mtime if it has no readable token). Only one process can
+// hold the claim for a given lock, and the owner's own release goes through
+// the same claim, so the re-check and the unlink can't be interleaved.
+
+export const lockTimings = {
+  // Give up waiting for the lock after this long; never write without it.
+  timeoutMs: 5000,
+  // A lock older than this is assumed abandoned (a write takes milliseconds).
+  staleMs: 30000,
+  retryMs: 15,
+};
+
+// Test seam: called while holding a claim, between the re-check and the unlink.
+export const lockTestHooks: { beforeUnlink?: (lockPath: string) => void } = {};
+
+type LockInfo = { pid: number; token: string; at: number };
+type LockSnapshot = { info: LockInfo | null; mtimeMs: number };
+
+// Abandoned claim files (claimer died mid-recovery) are skipped by moving to
+// the next level; this bounds how many levels we try.
+const MAX_CLAIM_LEVELS = 8;
+
+export function getLockPath(root: string) {
+  return `${getStatePath(root)}.lock`;
+}
+
+function sleepSync(ms: number) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function readLock(lockPath: string): LockSnapshot | null {
+  try {
+    const mtimeMs = fs.statSync(lockPath).mtimeMs;
+    let info: LockInfo | null = null;
+    try {
+      const raw = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+      if (raw && typeof raw.pid === "number" && typeof raw.token === "string" && typeof raw.at === "number") {
+        info = raw;
+      }
+    } catch { /* empty or half-written: judged by mtime below */ }
+    return { info, mtimeMs };
+  } catch {
+    return null; // gone
+  }
+}
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+function isStale(lock: LockSnapshot): boolean {
+  const now = Date.now();
+  if (!lock.info) return now - lock.mtimeMs > lockTimings.staleMs;
+  return !pidAlive(lock.info.pid) || now - lock.info.at > lockTimings.staleMs;
+}
+
+function sameLock(a: LockSnapshot, b: LockSnapshot): boolean {
+  if (a.info || b.info) return !!a.info && !!b.info && a.info.token === b.info.token;
+  return a.mtimeMs === b.mtimeMs;
+}
+
+function lockId(lock: LockSnapshot): string {
+  const key = lock.info ? `t:${lock.info.token}` : `m:${lock.mtimeMs}`;
+  return crypto.createHash("sha1").update(key).digest("hex").slice(0, 16);
+}
+
+function claimPaths(lockPath: string, lock: LockSnapshot): string[] {
+  const id = lockId(lock);
+  return Array.from({ length: MAX_CLAIM_LEVELS }, (_, i) => `${lockPath}.${id}.claim${i}`);
+}
+
+// Take the exclusive right to remove this lock instance. Returns the claim
+// file path, or null if another process holds a live claim on it.
+function claimLock(lockPath: string, lock: LockSnapshot): string | null {
+  const paths = claimPaths(lockPath, lock);
+  for (let i = 0, tries = 0; i < paths.length && tries < 50; tries++) {
+    const p = paths[i];
+    try {
+      const fd = fs.openSync(p, "wx");
+      try {
+        fs.writeSync(fd, JSON.stringify({ pid: process.pid, token: "claim", at: Date.now() }));
+      } finally {
+        fs.closeSync(fd);
+      }
+      return p;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "EEXIST" && code !== "EPERM" && code !== "EACCES") return null;
+      const held = readLock(p);
+      if (!held) continue; // just released: try the same level again
+      if (!isStale(held)) return null;
+      // Abandoned by a claimer that died: never delete it here (that would
+      // reopen the race); move to the next level instead.
+      i++;
+    }
+  }
+  return null;
+}
+
+// Release our claim, plus any abandoned lower-level claims we stepped over.
+function dropClaims(lockPath: string, lock: LockSnapshot, ours: string) {
+  for (const p of claimPaths(lockPath, lock)) {
+    if (p === ours) {
+      try { fs.unlinkSync(p); } catch { /* already gone */ }
+      return;
+    }
+    const held = readLock(p);
+    if (held && isStale(held)) {
+      try { fs.unlinkSync(p); } catch { /* already gone */ }
+    }
+  }
+}
+
+type RemoveResult = "removed" | "changed" | "busy" | "stuck";
+
+// Remove the lock file only if it is still exactly `expected`, holding the
+// claim for that lock instance while checking and unlinking.
+function removeLockIfSame(lockPath: string, expected: LockSnapshot): RemoveResult {
+  const claim = claimLock(lockPath, expected);
+  if (!claim) return "busy";
+  try {
+    const cur = readLock(lockPath);
+    if (!cur || !sameLock(cur, expected)) return "changed";
+    lockTestHooks.beforeUnlink?.(lockPath);
+    try {
+      fs.unlinkSync(lockPath);
+      return "removed";
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "ENOENT" ? "changed" : "stuck";
+    }
+  } finally {
+    dropClaims(lockPath, expected, claim);
+  }
+}
+
+// Exported for tests: try to clear a lock judged stale from an earlier read.
+export function recoverStaleLock(root: string, judged: { info: LockInfo | null; mtimeMs: number }): RemoveResult {
+  return removeLockIfSame(getLockPath(root), judged);
+}
+
+export function readStateLock(root: string): LockSnapshot | null {
+  return readLock(getLockPath(root));
+}
+
+function acquireLock(root: string): () => void {
+  const dir = path.join(root, DIR);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const lockPath = getLockPath(root);
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const deadline = Date.now() + lockTimings.timeoutMs;
+
+  for (;;) {
+    try {
+      const fd = fs.openSync(lockPath, "wx");
+      try {
+        fs.writeSync(fd, JSON.stringify({ pid: process.pid, token, at: Date.now() }));
+      } finally {
+        fs.closeSync(fd);
+      }
+      break;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      // EPERM/EACCES: Windows reports these while another process is
+      // deleting the lock file; treat them like "held" and retry.
+      if (code !== "EEXIST" && code !== "EPERM" && code !== "EACCES") throw e;
+    }
+
+    const held = readLock(lockPath);
+    let staleStuck = false;
+    if (held && isStale(held)) {
+      const r = removeLockIfSame(lockPath, held);
+      if (r === "removed" || r === "changed") continue;
+      // "stuck": can't remove it (permissions, Windows sharing). "busy":
+      // someone else is removing it. Either way wait, bounded by the deadline.
+      staleStuck = r === "stuck";
+    }
+
+    if (Date.now() >= deadline) {
+      const who = held?.info ? ` (held by process ${held.info.pid})` : "";
+      const why = staleStuck ? "; the lock looks abandoned but could not be removed" : "";
+      throw new Error(
+        `Could not lock ${getStatePath(root)} within ${lockTimings.timeoutMs} ms${who}${why}; ` +
+          `nothing was written. Try again.`
+      );
+    }
+    sleepSync(lockTimings.retryMs);
+  }
+
+  return () => {
+    try {
+      const cur = readLock(lockPath);
+      // If the claim is busy, a waiter judged our lock stale and will remove it.
+      if (cur?.info?.token === token) removeLockIfSame(lockPath, cur);
+    } catch { /* never mask the mutation's own result or error */ }
+  };
+}
+
+function withStateLock<T>(root: string, fn: () => T): T {
+  const release = acquireLock(root);
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
 // Write to a sibling temp file, fsync, and rename over the target. rename(2)
 // is atomic on the same filesystem and the fsync means a power loss right
-// after the rename can't leave an empty file behind.
+// after the rename can't leave an empty file behind. Holds the cross-process
+// state lock for the duration of the write.
 export function saveState(root: string, state: CheckpointState): void {
+  withStateLock(root, () => writeStateFile(root, state));
+}
+
+function writeStateFile(root: string, state: CheckpointState): void {
   const dir = path.join(root, DIR);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   state.updatedAt = new Date().toISOString();
@@ -247,16 +475,22 @@ export function changeItem(
 // tick, so a mutation never writes back a snapshot taken before an `await`
 // (the extension's input boxes can sit open for minutes while the MCP server
 // writes — a stale snapshot would silently erase everything Claude saved).
-// Returns the saved state, or null if there is no state to mutate.
+// The load happens after the cross-process lock is taken, so another process
+// (extension vs MCP server) can't write between our read and our save.
+// Returns the saved state, or null if there is no state to mutate. If fn
+// returns false nothing is written and null is returned.
 export function mutateState(
   root: string,
-  fn: (state: CheckpointState) => void
+  fn: (state: CheckpointState) => void | boolean
 ): CheckpointState | null {
-  const fresh = loadState(root);
-  if (!fresh) return null;
-  fn(fresh);
-  saveState(root, fresh);
-  return fresh;
+  if (!fs.existsSync(getStatePath(root))) return null;
+  return withStateLock(root, () => {
+    const fresh = loadState(root);
+    if (!fresh) return null;
+    if (fn(fresh) === false) return null;
+    writeStateFile(root, fresh);
+    return fresh;
+  });
 }
 
 export function initState(root: string, taskGoal: string): CheckpointState {
