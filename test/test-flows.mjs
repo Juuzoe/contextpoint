@@ -58,6 +58,10 @@ const vscodeMock = {
 const orig = Module._resolveFilename;
 Module._resolveFilename = function (r, p, ...x) { if (r === "vscode") return "vscode-mock"; return orig.call(this, r, p, ...x); };
 require.cache["vscode-mock"] = { id: "vscode-mock", filename: "vscode-mock", loaded: true, exports: vscodeMock };
+// On Windows the claude:// routes check the registry for the Claude app's
+// handler, which CI runners don't have. Pretend it is installed so these
+// routing checks behave the same on every machine.
+require(join(REPO, "dist/commands/claudeScheme.js")).claudeSchemeRegistered = () => true;
 
 const WS = join(tmpdir(), "flow-test-" + Date.now());
 mkdirSync(WS, { recursive: true });
