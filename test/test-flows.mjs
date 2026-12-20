@@ -155,6 +155,20 @@ check(urlHasNoPrompt(observations.openedUris[0]), "browser: no prompt in URL");
 const readLedger = () => JSON.parse(readFileSync(join(WS, ".contextpoint/ledger.json"), "utf8"));
 check(readLedger().sends === 3, "each delivered send is recorded in the ledger");
 
+console.log("\n[flow] Claude app missing: falls back to the browser");
+const schemeModule = require(join(REPO, "dist/commands/claudeScheme.js"));
+schemeModule.claudeSchemeRegistered = () => false;
+for (const p of ["code", "desktop"]) {
+  resetObs();
+  await send(WS, mockContext(p), channel, refresh);
+  check(observations.openedUris.length === 1, `${p}: one URL opened`);
+  check(observations.openedUris[0] === "https://claude.ai/new", `${p}: opens https://claude.ai/new when claude:// is not registered`);
+  check(promptDelivered(), `${p}: prompt on clipboard`);
+  check(observations.infoMessages.some((m) => /opened claude\.ai in your browser instead/.test(m)), `${p}: tells the user the browser was used`);
+}
+schemeModule.claudeSchemeRegistered = () => true;
+check(readLedger().sends === 5, "browser fallback sends are recorded in the ledger");
+
 console.log("\n[flow] nothing opens = nothing recorded");
 const ledgerBeforeNoOpen = readLedger();
 observations.openFails = true;
