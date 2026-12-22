@@ -18,7 +18,7 @@ process.env.GIT_CONFIG_GLOBAL = join(SANDBOX, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 process.env.XDG_CONFIG_HOME = SANDBOX;
 
-const obs = { offers: [], answer: undefined };
+const obs = { offers: [], warnings: [], answer: undefined };
 const vscodeMock = {
   window: {
     showInformationMessage: async (m, ...buttons) => {
@@ -26,7 +26,7 @@ const vscodeMock = {
       obs.offers.push(m);
       return obs.answer;
     },
-    showWarningMessage: async () => "Replace",
+    showWarningMessage: async (m) => { obs.warnings.push(m); return "Replace"; },
     showErrorMessage: () => {},
     showInputBox: async () => "Typed goal",
   },
@@ -91,6 +91,29 @@ for (const rule of [".contextpoint", "/.contextpoint/", ".context*", "**/.contex
   const plain = folder(undefined, { git: false });
   await start(plain);
   check(obs.offers.length === 0, "no offer outside a Git repo");
+}
+
+// The file is rewritten as UTF-8, so any other encoding would be damaged.
+console.log("\n[gitignore] encodings");
+const utf16le = Buffer.from("node_modules/\ndist/\n", "utf16le");
+for (const [name, bytes] of [
+  ["UTF-16 LE with a BOM", Buffer.concat([Buffer.from([0xff, 0xfe]), utf16le])],
+  ["UTF-16 LE without a BOM", utf16le],
+  ["UTF-16 BE with a BOM", Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(utf16le).swap16()])],
+  ["Windows-1252", Buffer.from("caf\u00e9/\n", "latin1")],
+]) {
+  const ws = folder(bytes);
+  obs.warnings = [];
+  await start(ws, "Add to .gitignore");
+  const after = readFileSync(join(ws, ".gitignore"));
+  check(after.equals(bytes), `${name}: every byte is left as it was (${bytes.length} -> ${after.length} bytes)`);
+  check(obs.warnings.length === 1 && obs.warnings[0].includes(".gitignore") && obs.warnings[0].includes("UTF-8"), `${name}: the user is warned once`);
+}
+{
+  const ws = folder("\uFEFFcaf\u00e9/\n");
+  obs.warnings = [];
+  await start(ws, "Add to .gitignore");
+  check(ignoreFile(ws) === "\uFEFFcaf\u00e9/\n.contextpoint/\n" && obs.warnings.length === 0, "UTF-8 with a BOM is updated and keeps the BOM and text");
 }
 
 console.log("\n[gitignore] MCP start_task");

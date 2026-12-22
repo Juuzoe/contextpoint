@@ -84,6 +84,8 @@ export function ignoreMcpConfig(root: string): boolean {
       .split(/\r?\n/)
       .some((l) => [".mcp.json", "/.mcp.json"].includes(l.trimEnd()));
     if (listed) return true;
+    // NUL bytes mean UTF-16, where the appended line would be unreadable.
+    if (current.includes("\0")) return false;
     const eol = current.includes("\r\n") ? "\r\n" : "\n";
     const sep = current === "" || current.endsWith("\n") ? "" : eol;
     fs.appendFileSync(file, `${sep}.mcp.json${eol}`);
@@ -173,7 +175,7 @@ export async function connectClaudeCode(root: string, extensionPath: string, glo
   const ignored = ignoreMcpConfig(root);
   if (!ignored) {
     vscode.window.showWarningMessage(
-      "Contextpoint couldn't update .gitignore. Add .mcp.json to it yourself: the file holds a path specific to this machine."
+      "Contextpoint couldn't update .gitignore, so it left the file unchanged. Save it as UTF-8 if it uses another encoding, then add .mcp.json to it yourself: that file holds a path specific to this machine."
     );
   }
 

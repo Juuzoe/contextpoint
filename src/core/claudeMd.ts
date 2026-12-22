@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { execFile } from "child_process";
 import { CheckpointState, GitContext } from "./state/types";
+import { decodeUtf8 } from "./text";
 
 const CLAUDE_MD = "CLAUDE.md";
 const BEGIN = "<!-- contextpoint:begin -->";
@@ -140,16 +141,6 @@ export function renderClaudeMdFile(existing: string | null, block: string): stri
 
   // The user's own CLAUDE.md — keep every byte of it, append our block.
   return existing.replace(/\s*$/, "\n\n") + wrapped;
-}
-
-// The file is written back as UTF-8, so any other encoding would be damaged.
-// UTF-16 without a byte order mark can decode as UTF-8, but it has NUL bytes.
-function decodeUtf8(bytes: Buffer): string {
-  const text = bytes.toString("utf8");
-  if (bytes.includes(0) || !Buffer.from(text, "utf8").equals(bytes)) {
-    throw new Error("it is not UTF-8 text. Save it as UTF-8 so Contextpoint can update it.");
-  }
-  return text;
 }
 
 // Only a missing file counts as "no CLAUDE.md". On any other error (no

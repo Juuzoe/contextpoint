@@ -179,7 +179,7 @@ export async function activate(context: vscode.ExtensionContext) {
         created.importantFiles = auto.importantFiles;
         created.autoDetected = true;
         saveState(root, created);
-        if (choice === withIgnore) ensureGitignored(root);
+        if (choice === withIgnore) ensureGitignored(root, (m) => void vscode.window.showWarningMessage(m));
         provider.hydrate();
         provider.refresh();
       }).catch(() => {});

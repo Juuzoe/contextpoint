@@ -14,13 +14,7 @@ async function offerGitignore(root: string): Promise<void> {
     "Not now"
   ).then((choice) => {
     if (choice !== add) return;
-    try {
-      ensureGitignored(root);
-    } catch {
-      vscode.window.showWarningMessage(
-        "Contextpoint couldn't update .gitignore. Add .contextpoint/ to it yourself."
-      );
-    }
+    ensureGitignored(root, (m) => void vscode.window.showWarningMessage(m));
   });
 }
 

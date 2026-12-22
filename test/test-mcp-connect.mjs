@@ -109,6 +109,25 @@ console.log("\n[mcp-connect] Connect lists .mcp.json in .gitignore exactly once"
   }
   out = await run("indented", "  .mcp.json\n");
   check(out === "  .mcp.json\n.mcp.json\n", "an indented line doesn't ignore the file, so it is added", JSON.stringify(out));
+
+  // UTF-8 bytes appended to a UTF-16 file would be unreadable lines.
+  const utf16le = Buffer.from("node_modules/\n", "utf16le");
+  for (const [name, before] of [
+    ["utf16le-bom", Buffer.concat([Buffer.from([0xff, 0xfe]), utf16le])],
+    ["utf16le", utf16le],
+    ["utf16be-bom", Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(utf16le).swap16()])],
+  ]) {
+    warnings.length = 0;
+    await run(name, before);
+    check(warnings.some((w) => w.includes(".gitignore") && w.includes("UTF-8")), `${name}: the user is warned`, warnings.join("\n"));
+    const after = readFileSync(join(base, name, ".gitignore"));
+    check(after.equals(before), `${name}: every byte is left as it was`, `${before.length} -> ${after.length} bytes`);
+  }
+  // An append keeps a single-byte encoding intact, and Git can read the line.
+  const latin = Buffer.from("caf\u00e9/\n", "latin1");
+  await run("latin1", latin);
+  const appended = readFileSync(join(base, "latin1", ".gitignore"));
+  check(appended.equals(Buffer.concat([latin, Buffer.from(".mcp.json\n")])), "Windows-1252: the line is added and the other bytes are kept", appended.toString("hex"));
   rmSync(base, { recursive: true, force: true });
 }
 
