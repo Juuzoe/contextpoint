@@ -11,6 +11,7 @@ const SUITES = [
   ["data integrity + MCP contract", "test-bugs3.mjs"],
   ["MCP server end-to-end", "test-mcp.mjs"],
   ["sidebar render matrix", "test-sidebar.mjs"],
+  ["task status: shown, set, and followed over MCP", "test-status.mjs"],
   ["send-flow routing + URL encoding", "test-flows.mjs"],
   ["provider picker + button wiring", "test-picker.mjs"],
   ["render is subprocess-free (perf)", "test-perf.mjs"],

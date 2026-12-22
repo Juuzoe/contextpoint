@@ -104,6 +104,7 @@ From the panel or `Ctrl+Shift+P`:
 | `Contextpoint: Compile Prompt` | |
 | `Contextpoint: Start New Task` | |
 | `Contextpoint: Rename Task` | |
+| `Contextpoint: Set Task Status` | active, paused or done; also the status label in the panel |
 | `Contextpoint: Browse Archived Tasks` | restores an archived task |
 | `Contextpoint: Add Constraint` | |
 | `Contextpoint: Add Note` | |

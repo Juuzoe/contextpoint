@@ -51,6 +51,10 @@
         "title": "Contextpoint: Rename Task"
       },
       {
+        "command": "contextpoint.setStatus",
+        "title": "Contextpoint: Set Task Status"
+      },
+      {
         "command": "contextpoint.browseArchive",
         "title": "Contextpoint: Browse Archived Tasks"
       },

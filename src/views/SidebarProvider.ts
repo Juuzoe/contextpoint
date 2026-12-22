@@ -108,6 +108,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         case "startTask":     await vscode.commands.executeCommand("contextpoint.startTask", msg.value); break;
         case "setUpClaude":   await vscode.commands.executeCommand("contextpoint.changeAiProvider"); break;
         case "renameTask":    await vscode.commands.executeCommand("contextpoint.renameTask", msg.value); break;
+        case "setStatus":     await vscode.commands.executeCommand("contextpoint.setStatus"); break;
         case "addConstraint": await vscode.commands.executeCommand("contextpoint.addConstraint", msg.value); break;
         case "addNote":       await vscode.commands.executeCommand("contextpoint.addNote", msg.value); break;
         case "addFailed":     await vscode.commands.executeCommand("contextpoint.addFailed", msg.value); break;
@@ -197,9 +198,10 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         <div class="section">
           <div class="status">
             <div class="status-left">
-              <span class="dot active"></span>
+              <span class="dot ${state.status}"></span>
               <button class="goal-btn" data-action="renameTask" data-ph="rename task" data-prefill="${esc(state.taskGoal)}" title="Click to rename this task">${esc(state.taskGoal)}</button>
               ${state.autoDetected ? `<span class="autotag" title="Detected from your latest git commit">[auto]</span>` : ""}
+              <button class="status-btn" data-cmd="setStatus" title="Click to set active, paused or done">${state.status}</button>
             </div>
             ${branchTag}
           </div>
@@ -593,7 +595,21 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     .status-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
     .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
     .dot.active { background: #4CAF50; }
+    .dot.paused { background: #FFB74D; }
+    .dot.done { background: #4FC3F7; }
     .dot.idle { background: #666; }
+    .status-btn {
+      flex: none;
+      background: transparent;
+      border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border));
+      border-radius: 2px;
+      padding: 0 4px;
+      color: var(--vscode-descriptionForeground);
+      font-family: var(--vscode-editor-font-family);
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .status-btn:hover { color: var(--vscode-editor-foreground); border-color: var(--vscode-editor-foreground); }
     .goal-btn {
       background: transparent;
       border: none;
