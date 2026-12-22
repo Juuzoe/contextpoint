@@ -251,7 +251,9 @@ console.log("\n[ledger] send accounting");
 console.log("\n[mcp] expanded server: tools, fingerprint, walk-up, isError");
 {
   const ws = join(tmpdir(), "v2mcp-" + Date.now());
+  const { execSync } = await import("node:child_process");
   mkdirSync(join(ws, "sub", "deeper"), { recursive: true });
+  execSync("git init", { cwd: ws, stdio: "ignore" });
   mkdirSync(join(ws, ".contextpoint"), { recursive: true });
   writeFileSync(join(ws, ".contextpoint/state.json"), JSON.stringify(freshState({ taskGoal: "McpTask" })));
 

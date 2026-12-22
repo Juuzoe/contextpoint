@@ -53,7 +53,7 @@ Restart Claude Code and it can call:
 | `set_task_status` | Sets active, paused, or done. |
 | `get_state` | Reads the raw state as JSON. |
 
-Contextpoint is not on npm, so an `npx contextpoint` entry in `.mcp.json` fails. Use the one-click command; it wires the correct path. If Claude Code launches the server from a subdirectory, the server walks up and finds your project state on its own.
+Contextpoint is not on npm, so an `npx contextpoint` entry in `.mcp.json` fails. Use the one-click command; it wires the correct path. If Claude Code launches the server from a subdirectory of your Git repository, the server walks up and finds your project state on its own. The search stops at the repository root. Outside a repository, the server uses the folder it starts in.
 
 ## Token accounting
 

@@ -17,6 +17,7 @@ const SUITES = [
   ["end-to-end user flows (real repo)", "test-e2e.mjs"],
   ["help panel + info button", "test-help.mjs"],
   ["MCP one-click connect + cwd default", "test-mcp-connect.mjs"],
+  ["MCP root search stops at the repository", "test-mcp-root.mjs"],
   ["edit/delete saved items", "test-items.mjs"],
   ["open files stay inside the workspace", "test-open-files.mjs"],
   ["changed files: relative paths + open on click", "test-changed-files.mjs"],

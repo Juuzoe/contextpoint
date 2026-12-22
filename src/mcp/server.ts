@@ -30,7 +30,7 @@ const SERVER_VERSION = "1.1.0";
 const ROOT_PROP = {
   type: "string",
   description:
-    "Absolute path to the project root. Optional — defaults to the folder Claude Code is running in (walking up to find existing Contextpoint state).",
+    "Absolute path to the project root. Optional — defaults to the folder Claude Code is running in (walking up to find existing Contextpoint state within the same Git repository).",
 };
 
 const TOOLS = [
@@ -230,17 +230,22 @@ function errText(s: string) {
 }
 
 // Claude Code may launch this server (or be launched itself) from a
-// subdirectory of the project. Walk up from the requested root until we find
-// existing Contextpoint state; fall back to the starting dir.
+// subdirectory of the project. Walk up from the requested root to the nearest
+// existing Contextpoint state, but never past the folder holding .git (a file
+// in worktrees and submodules): anything above it is another project's task.
+// Outside a repository nothing marks where the project ends, so only the
+// requested root is used.
 function resolveRoot(requested: string): string {
-  let dir = requested;
-  for (let i = 0; i < 12; i++) {
-    if (fs.existsSync(getStatePath(dir))) return dir;
+  if (fs.existsSync(getStatePath(requested))) return requested;
+  let found: string | null = null;
+  let dir = path.resolve(requested);
+  for (;;) {
+    if (!found && fs.existsSync(getStatePath(dir))) found = dir;
+    if (fs.existsSync(path.join(dir, ".git"))) return found ?? requested;
     const parent = path.dirname(dir);
-    if (parent === dir) break;
+    if (parent === dir) return requested;
     dir = parent;
   }
-  return requested;
 }
 
 class NoStateError extends Error {}
