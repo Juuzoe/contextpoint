@@ -56,4 +56,30 @@ cp = promptFor([{ createdAt: "2026-03-04T23:30:00.000Z", summary: "  " }]);
 ok(cp.includes("- last checkpoint: 2026-03-04 23:30 UTC\n"), "blank summary leaves no dangling separator");
 cp = promptFor([], { importantFiles: [] });
 ok(!/key files|last checkpoint|undefined/.test(cp), "no key files or snapshot, nothing empty");
+// Commit snapshots and typed ones are capped apart: a busy day of commits must
+// not push out a summary the user wrote.
+{
+  const { mkdtempSync, rmSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { initState, mutateState, loadState } = require("../dist/core/state/store.js");
+  const ws = mkdtempSync(join(require("node:os").tmpdir(), "items-cp-"));
+  initState(ws, "Task");
+  const save = (summary, auto) => mutateState(ws, (s) => {
+    s.checkpoints.push({ id: summary, createdAt: new Date().toISOString(), changedFiles: [], summary, ...(auto ? { autoDetected: true } : {}) });
+  });
+  const summaries = () => loadState(ws).checkpoints.map((c) => c.summary);
+  const range = (name, from, to) => Array.from({ length: to - from }, (_, i) => `${name} ${from + i}`);
+
+  save("commit 0", true);
+  save("typed 0");
+  for (let i = 1; i < 41; i++) save(`commit ${i}`, true);
+  ok(summaries().includes("typed 0"), "a typed snapshot survives 40 later commits");
+  ok(summaries().join() === ["typed 0", ...range("commit", 16, 41)].join(), "only the newest 25 commit snapshots are kept, in order");
+
+  for (let i = 1; i < 31; i++) save(`typed ${i}`);
+  save("commit 41", true);
+  ok(summaries().join() === [...range("commit", 17, 41), ...range("typed", 6, 31), "commit 41"].join(),
+    "typed snapshots are capped at 25 by newer typed ones only, and a commit is still recorded last");
+  rmSync(ws, { recursive: true, force: true });
+}
 process.exit(bad ? 1 : 0);

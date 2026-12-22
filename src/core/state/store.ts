@@ -7,9 +7,17 @@ const DIR = ".contextpoint";
 const STATE_FILE = "state.json";
 const ARCHIVE_DIR = "archive";
 
-// state.json and CLAUDE.md grow forever without a cap; the last 25 snapshots
-// are more history than any resume needs.
+// state.json grows forever without a cap; the last 25 snapshots of each kind
+// are more history than any resume needs. Commit snapshots and saved ones are
+// counted apart, so a busy day of commits never pushes out a typed summary.
 const MAX_CHECKPOINTS = 25;
+
+function capCheckpoints(all: SavedCheckpoint[]): SavedCheckpoint[] {
+  const fromCommits = all.filter((c) => c.autoDetected).slice(-MAX_CHECKPOINTS);
+  const saved = all.filter((c) => !c.autoDetected).slice(-MAX_CHECKPOINTS);
+  const keep = new Set([...fromCommits, ...saved]);
+  return all.filter((c) => keep.has(c));
+}
 
 export function getStatePath(root: string) {
   return path.join(root, DIR, STATE_FILE);
@@ -388,9 +396,7 @@ function writeStateFile(root: string, state: CheckpointState): void {
   const dir = path.join(root, DIR);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   state.updatedAt = new Date().toISOString();
-  if (state.checkpoints.length > MAX_CHECKPOINTS) {
-    state.checkpoints = state.checkpoints.slice(-MAX_CHECKPOINTS);
-  }
+  state.checkpoints = capCheckpoints(state.checkpoints);
 
   const target = getStatePath(root);
   const tmp = `${target}.${process.pid}.tmp`;
