@@ -3,7 +3,7 @@ import { GitContext } from "../state/types";
 import { CHANGED_CMD, UNTRACKED_CMD, DIFFSTAT_CMD, STAGED_CMD, buildChangedFiles } from "./changed";
 import { readBranchFromHead } from "./gitdir";
 
-// getGitContext is called for deliberate actions (send, save snapshot, MCP
+// Git context is read for deliberate actions (send, save snapshot, MCP
 // tools). A git command that blocks (credential prompt, slow network remote,
 // pathological repo) must not freeze the extension host, so cap wall time and
 // output size and never let git open an interactive prompt. The sidebar render

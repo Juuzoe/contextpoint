@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
-import { loadState, mutateState, getGitContext } from "../core/index";
+import { loadState, mutateState, getGitContextAsync } from "../core/index";
 import { addItem, changeItem, ItemKind } from "../core/state/store";
+import { CheckpointState } from "../core/state/types";
 import { writeClaudeMd } from "../core/claudeMd";
 
 const NAMES: Record<ItemKind, string> = {
@@ -23,7 +24,7 @@ export async function addSavedItem(root: string, kind: ItemKind, text: string): 
     vscode.window.showInformationMessage(`That ${NAMES[kind]} is already saved.`);
     return;
   }
-  writeClaudeMd(root, updated, getGitContext(root));
+  await refreshClaudeMd(root, updated);
 }
 
 // newText === null deletes the item; otherwise it replaces it.
@@ -52,5 +53,12 @@ export async function changeSavedItem(
     vscode.window.showWarningMessage(`Couldn't find that ${NAMES[kind]} — it may have changed.`);
     return;
   }
-  writeClaudeMd(root, updated, getGitContext(root));
+  await refreshClaudeMd(root, updated);
+}
+
+// Another edit or an MCP write can land while git runs, so write the state as
+// it is afterwards. The saved edit is the fallback if it can't be read.
+async function refreshClaudeMd(root: string, saved: CheckpointState): Promise<void> {
+  const git = await getGitContextAsync(root);
+  writeClaudeMd(root, loadState(root) ?? saved, git);
 }

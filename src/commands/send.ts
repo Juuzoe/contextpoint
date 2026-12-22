@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { loadState, getGitContext, compile, recordSend, savedTokens, formatTokens } from "../core/index";
+import { loadState, getGitContextAsync, compile, recordSend, savedTokens, formatTokens } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
 import { getProvider, chooseProvider } from "./chooseProvider";
 import { openInClaudeCode } from "./openInClaudeCode";
@@ -37,9 +37,9 @@ async function runSend(
   channel: vscode.OutputChannel,
   refresh: () => void
 ): Promise<void> {
-  const state = loadState(root);
-  if (!state) {
-    vscode.window.showErrorMessage("No active task. Click the header to name one.");
+  const noTask = "No active task. Click the header to name one.";
+  if (!loadState(root)) {
+    vscode.window.showErrorMessage(noTask);
     return;
   }
 
@@ -50,8 +50,16 @@ async function runSend(
     if (!provider) return;
   }
 
-  const git = getGitContext(root);
+  // Open files as they were at the click, before waiting on git.
   const openFiles = collectOpenFiles();
+  const git = await getGitContextAsync(root);
+
+  // Load after the git wait: state.json may have changed in the meantime.
+  const state = loadState(root);
+  if (!state) {
+    vscode.window.showErrorMessage(noTask);
+    return;
+  }
 
   const budget = getMaxPromptTokens();
   const result = compile(state, git, openFiles, { budgetTokens: budget });
