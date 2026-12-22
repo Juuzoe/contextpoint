@@ -104,6 +104,15 @@ export function generateClaudeMd(state: CheckpointState, git: GitContext): strin
   return sections.join("\n\n");
 }
 
+// The file to read and write: CLAUDE.md, or what it links to when it is a
+// symlink, since renaming over the link would replace it with a plain file.
+// Throws when the link is broken.
+function resolveClaudeMd(root: string): string {
+  const file = path.join(root, CLAUDE_MD);
+  const linked = fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink();
+  return linked ? fs.realpathSync(file) : file;
+}
+
 // Writes the managed block WITHOUT clobbering anything the user wrote:
 //  - no CLAUDE.md            → create one containing just our block
 //  - CLAUDE.md with markers  → replace only the block between them
@@ -133,35 +142,56 @@ export function renderClaudeMdFile(existing: string | null, block: string): stri
   return existing.replace(/\s*$/, "\n\n") + wrapped;
 }
 
-export function writeClaudeMd(root: string, state: CheckpointState, git: GitContext): void {
-  const target = path.join(root, CLAUDE_MD);
+// Only a missing file counts as "no CLAUDE.md". On any other error (no
+// permission, locked, a broken symlink) the file is left as it is and
+// onProblem gets a sentence to show the user. Returns false in that case.
+export function writeClaudeMd(
+  root: string,
+  state: CheckpointState,
+  git: GitContext,
+  onProblem: (message: string) => void
+): boolean {
   try {
+    const target = resolveClaudeMd(root);
     let existing: string | null = null;
     try {
       existing = fs.readFileSync(target, "utf8");
-    } catch {
-      existing = null;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
     const content = renderClaudeMdFile(existing, generateClaudeMd(state, git));
-    if (existing === content) return; // no churn, no watcher noise
+    if (existing === content) return true; // no churn, no watcher noise
 
     // Atomic tmp+rename: Claude Code reads this file at the exact moments MCP
     // tools are firing — a bare truncate-then-write hands it empty content.
     const tmp = `${target}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, content, "utf8");
     fs.renameSync(tmp, target);
-  } catch {
+    return true;
+  } catch (e) {
     // Non-fatal: missing perms shouldn't break the compile/save flow.
+    onProblem(
+      `Contextpoint couldn't update CLAUDE.md, so it left the file unchanged: ${e instanceof Error ? e.message : String(e)}`
+    );
+    return false;
   }
 }
 
-// Whether Git tracks CLAUDE.md. When Git can't answer, assume it does: a
-// skipped write is harmless, a dirtied shared file is not.
+// Whether Git tracks CLAUDE.md or the file it links to. When Git can't answer
+// (a link out of the repository, say), assume it does: a skipped write is
+// harmless, a dirtied shared file is not.
 export function isClaudeMdTracked(root: string): Promise<boolean> {
+  const files = [CLAUDE_MD];
+  try {
+    const target = resolveClaudeMd(root);
+    if (target !== path.join(root, CLAUDE_MD)) files.push(target);
+  } catch {
+    // Unreadable or a broken link: writeClaudeMd reports it.
+  }
   return new Promise((resolve) => {
     execFile(
       "git",
-      ["ls-files", "--", CLAUDE_MD],
+      ["ls-files", "--", ...files],
       { cwd: root, timeout: 3000, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } },
       (err, stdout) => resolve(err ? true : stdout.toString().trim() !== "")
     );
@@ -178,9 +208,9 @@ export function isClaudeMdTracked(root: string): Promise<boolean> {
 export async function writeClaudeMdUnlessTracked(
   root: string,
   state: CheckpointState,
-  git: GitContext
+  git: GitContext,
+  onProblem: (message: string) => void
 ): Promise<boolean> {
   if (await isClaudeMdTracked(root)) return false;
-  writeClaudeMd(root, state, git);
-  return true;
+  return writeClaudeMd(root, state, git, onProblem);
 }

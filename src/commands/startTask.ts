@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { initState, loadState, loadStateEx, archiveForNewTask, saveState, getAutoContextAsync, getGitContextAsync } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 import { ensureGitignored, needsGitignore } from "../core/git/ignore";
 
 async function offerGitignore(root: string): Promise<void> {
@@ -67,7 +68,7 @@ export async function startTask(root: string, prefill?: string): Promise<void> {
   saveState(root, created);
   const git = await getGitContextAsync(root);
   // Re-read: state.json may have changed while git was running.
-  writeClaudeMd(root, loadState(root) ?? created, git);
+  writeClaudeMd(root, loadState(root) ?? created, git, warnClaudeMd);
 
   vscode.window.showInformationMessage(
     archived.kind === "archived"

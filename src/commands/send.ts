@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { loadState, getGitContextAsync, compile, recordSend, savedTokens, formatTokens } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 import { getProvider, chooseProvider } from "./chooseProvider";
 import { openInClaudeCode } from "./openInClaudeCode";
 import { openInClaudeDesktop } from "./openInClaudeDesktop";
@@ -63,7 +64,7 @@ async function runSend(
 
   const budget = getMaxPromptTokens();
   const result = compile(state, git, openFiles, { budgetTokens: budget });
-  writeClaudeMd(root, state, git);
+  writeClaudeMd(root, state, git, warnClaudeMd);
 
   // Honest accounting, recorded only once the prompt was delivered: the
   // prompt costs promptTokens; the saving is what pasting the full context

@@ -3,6 +3,7 @@ import { loadState, mutateState, getGitContextAsync } from "../core/index";
 import { addItem, changeItem, ItemKind } from "../core/state/store";
 import { CheckpointState } from "../core/state/types";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 
 const NAMES: Record<ItemKind, string> = {
   constraints: "constraint",
@@ -60,5 +61,5 @@ export async function changeSavedItem(
 // it is afterwards. The saved edit is the fallback if it can't be read.
 async function refreshClaudeMd(root: string, saved: CheckpointState): Promise<void> {
   const git = await getGitContextAsync(root);
-  writeClaudeMd(root, loadState(root) ?? saved, git);
+  writeClaudeMd(root, loadState(root) ?? saved, git, warnClaudeMd);
 }

@@ -3,6 +3,7 @@ import * as path from "path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
+  CallToolRequest,
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -273,7 +274,9 @@ export function createServer(): Server {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  // onProblem collects what the user should hear about a CLAUDE.md that
+  // couldn't be updated. The tool itself still succeeds.
+  const callTool = async (req: CallToolRequest, onProblem: (message: string) => void) => {
     const { name, arguments: args = {} } = req.params;
     const a = args as Record<string, unknown>;
     const root = resolveRoot(String(a.root ?? "").trim() || process.cwd());
@@ -374,7 +377,7 @@ export function createServer(): Server {
           const state = initState(root, goal);
           state.importantFiles = auto.importantFiles;
           saveState(root, state);
-          writeClaudeMd(root, state, getGitContext(root));
+          writeClaudeMd(root, state, getGitContext(root), onProblem);
           const note =
             archived.kind === "archived"
               ? ` Previous task "${archived.state.taskGoal}" (${archived.state.status}) archived to ${archived.path}.`
@@ -403,7 +406,7 @@ export function createServer(): Server {
           if (!id) return errText("Missing 'archive_id'. Call list_archived_tasks for IDs.");
           const result = restoreArchivedTask(root, id);
           if (!result.ok) return errText(result.error);
-          writeClaudeMd(root, result.state, getGitContext(root));
+          writeClaudeMd(root, result.state, getGitContext(root), onProblem);
           const prev = result.previous;
           const note =
             prev.kind === "archived"
@@ -429,18 +432,18 @@ export function createServer(): Server {
               summary: `✔ ${summary}`,
             });
           });
-          if (updated) writeClaudeMd(root, updated, git);
+          if (updated) writeClaudeMd(root, updated, git, onProblem);
           return text(`Task marked done: ${summary}`);
         }
 
         case "add_constraint":
-          return addItem(root, "constraints", String(a.constraint ?? ""), "Constraint");
+          return addItem(root, "constraints", String(a.constraint ?? ""), "Constraint", onProblem);
         case "add_failed_attempt":
-          return addItem(root, "failedAttempts", String(a.attempt ?? ""), "Failed attempt");
+          return addItem(root, "failedAttempts", String(a.attempt ?? ""), "Failed attempt", onProblem);
         case "add_note":
-          return addItem(root, "notes", String(a.note ?? ""), "Note");
+          return addItem(root, "notes", String(a.note ?? ""), "Note", onProblem);
         case "add_non_goal":
-          return addItem(root, "nonGoals", String(a.non_goal ?? ""), "Non-goal");
+          return addItem(root, "nonGoals", String(a.non_goal ?? ""), "Non-goal", onProblem);
 
         case "add_important_file": {
           const file = String(a.file ?? "").trim().replace(/\\/g, "/");
@@ -452,7 +455,7 @@ export function createServer(): Server {
               if (s.importantFiles.length > 10) s.importantFiles = s.importantFiles.slice(-10);
             }
           });
-          if (updated) writeClaudeMd(root, updated, getGitContext(root));
+          if (updated) writeClaudeMd(root, updated, getGitContext(root), onProblem);
           return text(`Key file recorded: ${file}`);
         }
 
@@ -485,7 +488,7 @@ export function createServer(): Server {
             }
           });
           if (removed && updated) {
-            writeClaudeMd(root, updated, getGitContext(root));
+            writeClaudeMd(root, updated, getGitContext(root), onProblem);
             return text(`Removed ${kind}: ${removed}`);
           }
           if (candidates.length === 0) return errText(`No ${kind} contains "${match}".`);
@@ -509,7 +512,7 @@ export function createServer(): Server {
           const updated = mutateState(root, (s) => {
             s.checkpoints.push(cp);
           });
-          if (updated) writeClaudeMd(root, updated, git);
+          if (updated) writeClaudeMd(root, updated, git, onProblem);
           return text(`Snapshot saved on ${git.branch ?? "unknown"} @ ${git.commit ?? "unknown"}`);
         }
 
@@ -522,7 +525,7 @@ export function createServer(): Server {
           const updated = mutateState(root, (s) => {
             s.status = status;
           });
-          if (updated) writeClaudeMd(root, updated, getGitContext(root));
+          if (updated) writeClaudeMd(root, updated, getGitContext(root), onProblem);
           return text(`Task status: ${status}`);
         }
 
@@ -544,6 +547,13 @@ export function createServer(): Server {
       if (e instanceof NoStateError) return errText(e.message);
       return errText(`Contextpoint error: ${e instanceof Error ? e.message : String(e)}`);
     }
+  };
+
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    const problems: string[] = [];
+    const result = await callTool(req, (message) => problems.push(message));
+    for (const p of problems) result.content.push({ type: "text", text: `Tell the user: ${p}` });
+    return result;
   });
 
   return server;
@@ -556,7 +566,8 @@ function addItem(
   root: string,
   field: "constraints" | "notes" | "failedAttempts" | "nonGoals",
   raw: string,
-  label: string
+  label: string,
+  onProblem: (message: string) => void
 ) {
   const value = raw.trim();
   if (!value) return errText(`Missing text for ${label.toLowerCase()}`);
@@ -576,7 +587,7 @@ function addItem(
   });
   if (!updated) return errText("State disappeared mid-write — retry.");
 
-  writeClaudeMd(root, updated, getGitContext(root));
+  writeClaudeMd(root, updated, getGitContext(root), onProblem);
   return text(
     hit?.relation === "contains"
       ? `${label} updated (replaced shorter version): ${value}`

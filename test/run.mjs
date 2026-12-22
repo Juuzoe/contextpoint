@@ -24,6 +24,7 @@ const SUITES = [
   ["changed files: relative paths + open on click", "test-changed-files.mjs"],
   ["gitignore offer on manual task start", "test-gitignore.mjs"],
   ["v1.1: tokens, dedupe, managed CLAUDE.md, MCP v2", "test-v2.mjs"],
+  ["CLAUDE.md: read errors and symlinks", "test-claude-md.mjs"],
   ["browse and restore archived tasks", "test-archive.mjs"],
   ["cross-process lock on state.json writes", "test-lock.mjs"],
 ];

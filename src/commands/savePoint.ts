@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { loadState, mutateState, getGitContextAsync } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 
 export async function savePoint(root: string): Promise<void> {
   if (!loadState(root)) {
@@ -31,7 +32,7 @@ export async function savePoint(root: string): Promise<void> {
     });
   });
   if (!updated) return;
-  writeClaudeMd(root, updated, git);
+  writeClaudeMd(root, updated, git, warnClaudeMd);
   vscode.window.showInformationMessage(
     `Snapshot saved on ${git.branch} @ ${git.commit ?? "unknown"}`
   );

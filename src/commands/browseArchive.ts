@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { getGitContextAsync, loadState } from "../core/index";
 import { listArchivedTasks, restoreArchivedTask } from "../core/state/archive";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 
 export const EMPTY_ARCHIVE_MESSAGE =
   "No archived tasks yet. Contextpoint archives a task when you start a new one.";
@@ -48,7 +49,7 @@ export async function browseArchive(root: string, id?: string): Promise<void> {
 
   const git = await getGitContextAsync(root);
   // Re-read: state.json may have changed while git was running.
-  writeClaudeMd(root, loadState(root) ?? result.state, git);
+  writeClaudeMd(root, loadState(root) ?? result.state, git, warnClaudeMd);
 
   const prev = result.previous;
   vscode.window.showInformationMessage(

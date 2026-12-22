@@ -30,6 +30,7 @@ import { watchCommits } from "./core/git/commitWatcher";
 import { watchState } from "./core/state/watcher";
 import { ensureGitignored } from "./core/git/ignore";
 import { writeClaudeMdUnlessTracked } from "./core/claudeMd";
+import { warnClaudeMd } from "./commands/warnClaudeMd";
 
 const DECLINED_KEY = "contextpoint.declinedStateFile";
 // URI of the folder the user picked in a multi-root workspace.
@@ -204,7 +205,7 @@ export async function activate(context: vscode.ExtensionContext) {
         const git = await getGitContextAsync(root);
         // Loaded after git answers, so saves made in the meantime are kept.
         const current = loadState(root);
-        if (current) await writeClaudeMdUnlessTracked(root, current, git);
+        if (current) await writeClaudeMdUnlessTracked(root, current, git, warnClaudeMd);
       });
       refresh();
     }));
@@ -239,7 +240,7 @@ export async function activate(context: vscode.ExtensionContext) {
           if (updated) {
             refresh();
             // A committed CLAUDE.md is left alone; the checkpoint lives in state.
-            await writeClaudeMdUnlessTracked(root, updated, git);
+            await writeClaudeMdUnlessTracked(root, updated, git, warnClaudeMd);
           }
         });
       }));

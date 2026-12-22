@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { loadState, mutateState, getGitContext } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 
 // Rename ONLY updates taskGoal — constraints, notes, failed attempts,
 // checkpoints all stay intact. Different from startTask, which resets state.
@@ -24,6 +25,6 @@ export async function renameTask(root: string, value?: string): Promise<void> {
     s.autoDetected = false;
   });
   if (!updated) return;
-  writeClaudeMd(root, updated, getGitContext(root));
+  writeClaudeMd(root, updated, getGitContext(root), warnClaudeMd);
   vscode.window.showInformationMessage(`Task renamed`);
 }

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { loadState, mutateState, getGitContext } from "../core/index";
 import { writeClaudeMd } from "../core/claudeMd";
+import { warnClaudeMd } from "./warnClaudeMd";
 import { findNearDuplicate } from "../core/state/dedupe";
 
 export async function addNote(root: string, value?: string): Promise<void> {
@@ -30,6 +31,6 @@ export async function addNote(root: string, value?: string): Promise<void> {
     s.notes.push(text);
   });
   if (!updated) return;
-  writeClaudeMd(root, updated, getGitContext(root));
+  writeClaudeMd(root, updated, getGitContext(root), warnClaudeMd);
   vscode.window.showInformationMessage(`Note added`);
 }
