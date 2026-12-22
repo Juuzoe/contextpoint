@@ -36,6 +36,14 @@ function capList(items: string[], cap: number): string[] {
   return [...items.slice(0, cap), `…and ${items.length - cap} more (ask if needed)`];
 }
 
+// Notes are saved oldest first, so the cap drops from the front: the newest
+// ones stay, as in CLAUDE.md.
+function capNotes(notes: string[], cap: number): string[] {
+  if (notes.length <= cap) return notes;
+  const dropped = notes.length - cap;
+  return [...notes.slice(dropped), `…and ${dropped} earlier (ask if needed)`];
+}
+
 // The prompt can be read anywhere, so the time is given in UTC and says so.
 // A timestamp that doesn't parse (hand-edited state) is passed through as is.
 function utcStamp(iso: string): string {
@@ -113,7 +121,7 @@ function buildPrompt(
       included.push("failed attempts");
     }
 
-    const notes = capList(state.notes, caps.notes);
+    const notes = capNotes(state.notes, caps.notes);
     if (notes.length) {
       blocks.push(`## notes\n${notes.map((n) => `- ${n}`).join("\n")}`);
       included.push("notes");

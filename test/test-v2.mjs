@@ -212,6 +212,16 @@ console.log("\n[compile] changed-file cap, budget pruning, token stats");
   check(budgeted.promptTokens < unbudgeted.promptTokens, "budget shrinks the prompt: " + unbudgeted.promptTokens + " -> " + budgeted.promptTokens);
   check(budgeted.prompt.includes("## task") && budgeted.prompt.includes("Fix auth"), "task never trimmed");
 
+  // Over budget, the oldest notes go and the newest stay, in their saved order.
+  const notesIn = (r) => r.prompt.split("## notes\n")[1].split("\n\n")[0].split("\n");
+  const kept = notesIn(budgeted);
+  const marker = kept.pop();
+  check(kept.length > 0 && kept.length < 60 && kept.join("\n") === bigNotes.slice(-kept.length).map((n) => `- ${n}`).join("\n"),
+    "budget keeps the newest notes", "kept: " + JSON.stringify(kept));
+  check(marker === `- …and ${60 - kept.length} earlier (ask if needed)`, "trimmed notes are counted as earlier ones", marker);
+  const tiny = notesIn(compiler.compile(freshState({ notes: bigNotes }), noGit, [], { budgetTokens: 1 }));
+  check(tiny.join() === "- …and 60 earlier (ask if needed)", "smallest budget drops every note and says so", tiny.join());
+
   const noBudget = compiler.compile(freshState({ notes: bigNotes }), noGit, []);
   check(noBudget.prompt.includes("note number 59"), "default (no budget) keeps all notes — format unchanged");
 }
