@@ -3,6 +3,8 @@ test
 tsconfig.json
 .vscodeignore
 .contextpoint
+.checkpoint
+.github
 CLAUDE.md
 *.vsix
 .claude

@@ -91,7 +91,7 @@ Contextpoint runs entirely on your machine. It reads your repo locally and compi
 Search **Contextpoint** in the VS Code Marketplace, or install the `.vsix`:
 
 ```bash
-code --install-extension contextpoint-1.1.0.vsix
+code --install-extension contextpoint-1.2.0.vsix
 ```
 
 ## Commands
@@ -133,7 +133,7 @@ When you start a task yourself in a repo that doesn't ignore `.contextpoint`, th
 
 ```bash
 npm install
-npm test     # 311 assertions across 13 suites
+npm test     # 750 assertions across 21 suites
 npm run build
 ```
 

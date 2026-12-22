@@ -2,7 +2,7 @@
   "name": "contextpoint",
   "displayName": "Contextpoint",
   "description": "Project memory for AI coding. One click sends Claude a compact prompt with your task, constraints, and dead ends. Claude Code can read and update it over MCP.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "valten-studio",
   "license": "MIT",
   "icon": "icon.png",

@@ -26,7 +26,7 @@ import { estimateTokens, formatTokens } from "../core/tokens";
 import { SavedCheckpoint } from "../core/state/types";
 
 const SERVER_NAME = "contextpoint";
-const SERVER_VERSION = "1.1.0";
+const SERVER_VERSION = "1.2.0";
 
 const ROOT_PROP = {
   type: "string",
