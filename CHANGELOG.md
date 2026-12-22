@@ -28,6 +28,8 @@
 - A prompt trimmed to its token budget keeps your newest notes.
 - Commit snapshots no longer push out the snapshots you saved yourself. The latest 25 of each are kept.
 - A `CLAUDE.md` that can't be read is left as it is, and you see a warning. A symlinked `CLAUDE.md` stays a symlink.
+- A `CLAUDE.md` saved as UTF-16 or in another encoding besides UTF-8 is left as it is, and you see a warning.
+- The same applies to `.gitignore` when Contextpoint adds `.contextpoint/`. Connect also leaves a UTF-16 `.gitignore` as it is.
 - The extension and the MCP server take turns writing `state.json`, so neither overwrites the other's changes.
 - The sidebar updates when Claude Code saves something over MCP.
 - Files open from outside the workspace stay out of prompts.
