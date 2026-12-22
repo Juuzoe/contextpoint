@@ -88,6 +88,40 @@ for (const code of ["EACCES", "EPERM", "EBUSY", "EIO"]) {
   drop(ws);
 }
 
+// ---- encodings. The file is rewritten as UTF-8, so bytes that aren't UTF-8
+// would be damaged. UTF-16 without a byte order mark is told by its NUL bytes.
+const utf16le = Buffer.from(MINE, "utf16le");
+for (const [name, bytes] of [
+  ["UTF-16 LE with a BOM", Buffer.concat([Buffer.from([0xff, 0xfe]), utf16le])],
+  ["UTF-16 LE without a BOM", utf16le],
+  ["UTF-16 BE with a BOM", Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(utf16le).swap16()])],
+  ["UTF-16 BE without a BOM", Buffer.from(utf16le).swap16()],
+  ["Windows-1252", Buffer.from("# Café rules\n\nNever use tabs.\n", "latin1")],
+]) {
+  const ws = temp();
+  const md = join(ws, "CLAUDE.md");
+  writeFileSync(md, bytes);
+  const problems = [];
+  const wrote = writeClaudeMd(ws, initState(ws, "Task"), git, (m) => problems.push(m));
+  const after = readFileSync(md);
+  ok(after.equals(bytes), `${name}: every byte is left as it was`, `${bytes.length} bytes became ${after.length}: ${after.subarray(0, 24).toString("hex")}`);
+  ok(!wrote && problems.length === 1 && problems[0].includes("CLAUDE.md") && problems[0].includes("UTF-8"), `${name}: the problem is reported once`, JSON.stringify(problems));
+  ok(readdirSync(ws).sort().join() === ".contextpoint,CLAUDE.md", `${name}: no stray files`, readdirSync(ws).join());
+  drop(ws);
+}
+
+{
+  const ws = temp();
+  const md = join(ws, "CLAUDE.md");
+  const mine = "\uFEFF# Мої правила — café ✓\n";
+  writeFileSync(md, mine);
+  const problems = [];
+  writeClaudeMd(ws, initState(ws, "Task"), git, (m) => problems.push(m));
+  const after = readFileSync(md, "utf8");
+  ok(after.startsWith(mine) && after.includes(BEGIN) && problems.length === 0, "UTF-8 with a BOM is updated and keeps the BOM and text", JSON.stringify(after.slice(0, 60)));
+  drop(ws);
+}
+
 // ---- symlinks. Windows only lets some accounts create them; there the link
 // is simulated by answering the calls that would look at it.
 async function withLink(target, link, fn) {

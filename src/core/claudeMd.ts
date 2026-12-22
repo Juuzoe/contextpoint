@@ -142,9 +142,19 @@ export function renderClaudeMdFile(existing: string | null, block: string): stri
   return existing.replace(/\s*$/, "\n\n") + wrapped;
 }
 
+// The file is written back as UTF-8, so any other encoding would be damaged.
+// UTF-16 without a byte order mark can decode as UTF-8, but it has NUL bytes.
+function decodeUtf8(bytes: Buffer): string {
+  const text = bytes.toString("utf8");
+  if (bytes.includes(0) || !Buffer.from(text, "utf8").equals(bytes)) {
+    throw new Error("it is not UTF-8 text. Save it as UTF-8 so Contextpoint can update it.");
+  }
+  return text;
+}
+
 // Only a missing file counts as "no CLAUDE.md". On any other error (no
-// permission, locked, a broken symlink) the file is left as it is and
-// onProblem gets a sentence to show the user. Returns false in that case.
+// permission, locked, a broken symlink, not UTF-8) the file is left as it is
+// and onProblem gets a sentence to show the user. Returns false in that case.
 export function writeClaudeMd(
   root: string,
   state: CheckpointState,
@@ -155,7 +165,7 @@ export function writeClaudeMd(
     const target = resolveClaudeMd(root);
     let existing: string | null = null;
     try {
-      existing = fs.readFileSync(target, "utf8");
+      existing = decodeUtf8(fs.readFileSync(target));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
