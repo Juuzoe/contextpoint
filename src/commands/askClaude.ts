@@ -75,6 +75,7 @@ export async function askClaudeApi(
         token.onCancellationRequested(() => controller.abort());
         return callClaude(prompt, apiKey, {
           model,
+          maxTokens: getMaxTokens(),
           signal: controller.signal,
           onText: (t) => channel.append(t),
           system:
@@ -132,6 +133,14 @@ export async function askClaudeApi(
 function getModel(): string | undefined {
   try {
     return vscode.workspace.getConfiguration("contextpoint").get<string>("model");
+  } catch {
+    return undefined;
+  }
+}
+
+function getMaxTokens(): number | undefined {
+  try {
+    return vscode.workspace.getConfiguration("contextpoint").get<number>("maxOutputTokens");
   } catch {
     return undefined;
   }

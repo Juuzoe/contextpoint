@@ -5,6 +5,8 @@ const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
 const DEFAULT_MODEL = "claude-sonnet-5";
 const DEFAULT_MAX_TOKENS = 4096;
+// Matches the minimum of contextpoint.maxOutputTokens in package.json.
+const MIN_MAX_TOKENS = 1024;
 // How long the connection may stay silent (no headers, no stream data)
 // before we give up. Reset on every chunk, so a long reply that keeps
 // streaming is never cut off.
@@ -51,9 +53,14 @@ export async function callClaude(
 
   // A blank setting means "use the default", not an empty model ID.
   const model = opts.model?.trim() || DEFAULT_MODEL;
+  // VS Code passes on whatever is in settings.json, even values the schema rejects.
+  const requested = opts.maxTokens;
+  const maxTokens = typeof requested === "number" && Number.isSafeInteger(requested) && requested >= MIN_MAX_TOKENS
+    ? requested
+    : DEFAULT_MAX_TOKENS;
   const body = {
     model,
-    max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+    max_tokens: maxTokens,
     ...(opts.system ? { system: opts.system } : {}),
     messages: [{ role: "user", content: prompt }],
     stream: true,

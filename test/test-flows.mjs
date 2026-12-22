@@ -240,7 +240,7 @@ const noticed = (s) => s.includes("Reply cut off");
 let html = await askApi("max_tokens");
 check(sentBody.model === "claude-sonnet-5", "unset model falls back to the default");
 check(sentBody.stream === true, "request asks for a streamed reply");
-check(sentBody.max_tokens === 4096, "token limit unchanged");
+check(sentBody.max_tokens === 4096, "unset token limit falls back to 4096");
 check(noticed(html), "max_tokens: sidebar shows the cut-off notice");
 check(noticed(output.join("\n")), "max_tokens: output channel shows the cut-off notice");
 
@@ -255,6 +255,18 @@ check(sentBody.model === "claude-sonnet-5", "blank model falls back to the defau
 
 await askApi("max_tokens", []);
 check(getLastAsk().text.includes("cut off"), "max_tokens with no text: error says it was cut off");
+
+for (const limit of [16000, 1024]) {
+  settings.maxOutputTokens = limit;
+  await askApi("end_turn");
+  check(sentBody.max_tokens === limit, `token limit ${limit} applies to the next request`);
+}
+for (const bad of [0, -5, 1023, 5000.5, NaN, Infinity, "8000", null]) {
+  settings.maxOutputTokens = bad;
+  await askApi("end_turn");
+  check(sentBody.max_tokens === 4096, `invalid token limit ${String(bad)} falls back to 4096`);
+}
+delete settings.maxOutputTokens;
 
 console.log("\n[flow] provider=api, savings recorded only on success");
 const { getLastSend, clearLastSend } = require(join(REPO, "dist/commands/send.js"));

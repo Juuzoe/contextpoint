@@ -28,7 +28,7 @@ You pick once on first send. Change it any time with **Contextpoint: Change AI P
 
 The first three ride on your Claude subscription. Only the API path asks for a key.
 
-On the API path, `contextpoint.model` picks the model (default `claude-sonnet-5`). Replies are capped at 4,096 output tokens. If one hits the cap, Contextpoint tells you the answer was cut off.
+On the API path, `contextpoint.model` picks the model (default `claude-sonnet-5`). `contextpoint.maxOutputTokens` caps the reply length (default 4,096, minimum 1,024), and the cap may include the model's thinking. If a reply hits the cap, Contextpoint tells you the answer was cut off.
 
 ## Claude Code works the context itself (MCP)
 

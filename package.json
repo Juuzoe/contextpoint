@@ -144,6 +144,12 @@
           "default": "claude-sonnet-5",
           "markdownDescription": "Anthropic model ID for replies on the **Anthropic API** path. A change applies to your next request. Leave blank to use the default. Claude Code, the Claude app, and claude.ai choose their own model."
         },
+        "contextpoint.maxOutputTokens": {
+          "type": "integer",
+          "default": 4096,
+          "minimum": 1024,
+          "markdownDescription": "Output token limit for replies on the **Anthropic API** path. The limit may include the model's thinking, so raise it if long answers are cut off. A change applies to your next request. Values below `1024` or fractions use `4096`."
+        },
         "contextpoint.maxPromptTokens": {
           "type": "number",
           "default": 0,
