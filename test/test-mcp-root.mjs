@@ -91,7 +91,7 @@ console.log("\n[mcp-root] subfolder inside the repository");
   const repo = withTask("repo", "Repo task", { git: true });
   const deep = join(repo, ...Array.from({ length: 14 }, (_, i) => "d" + i));
   mkdirSync(deep, { recursive: true });
-  for (const [label, dir] of [["subfolder", join(repo, "d0")], ["14 levels down", deep]]) {
+  for (const [label, dir] of [["top folder", repo], ["subfolder", join(repo, "d0")], ["14 levels down", deep]]) {
     check((await tool("get_context", dir, { force: true })).text.includes("Repo task"), `${label}: finds the project's task`);
   }
   await tool("add_note", deep, { note: "from below" });
@@ -101,6 +101,32 @@ console.log("\n[mcp-root] subfolder inside the repository");
   const pkg = withTask(join("repo", "pkg"), "Package task");
   mkdirSync(join(pkg, "src"));
   check((await tool("get_context", join(pkg, "src"))).text.includes("Package task"), "the nearest task in the repository wins");
+}
+
+// Without a root argument the search starts in the folder the server runs in.
+console.log("\n[mcp-root] server started inside a repository");
+{
+  const parent = withTask("started", "Parent task", { git: true });
+  const project = join(parent, "project");
+  const sub = join(project, "src");
+  mkdirSync(sub, { recursive: true });
+  execSync("git init", { cwd: project, stdio: "ignore" });
+  const before = readFileSync(statePath(parent), "utf8");
+  const home = process.cwd();
+  try {
+    process.chdir(sub);
+    check((await tool("get_context")).text.includes("No Contextpoint task yet"),
+      "get_context does not read the task above the repository");
+    check((await tool("add_note", undefined, { note: "stray note" })).isError &&
+      readFileSync(statePath(parent), "utf8") === before && !existsSync(join(sub, ".contextpoint")),
+      "add_note writes nothing");
+
+    await tool("start_task", project, { goal: "Project task" });
+    check((await tool("get_context", undefined, { force: true })).text.includes("Project task"),
+      "finds the task at the repository's top folder");
+  } finally {
+    process.chdir(home);
+  }
 }
 
 console.log("\n[mcp-root] folder outside any repository");
