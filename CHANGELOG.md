@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- See your snapshots in the sidebar, view what each one puts into prompts, and delete the ones you don't want.
+
 ## 1.2.0 (22 December 2026)
 
 ### New

@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import { loadState, mutateState, getGitContextAsync } from "../core/index";
-import { addItem, changeItem, ItemKind } from "../core/state/store";
+import { addItem, changeItem, checkpointKey, removeCheckpoint, ItemKind } from "../core/state/store";
 import { CheckpointState } from "../core/state/types";
+import { snapshotLine } from "../core/compiler/compile";
 import { writeClaudeMd } from "../core/claudeMd";
 import { warnClaudeMd } from "./warnClaudeMd";
 
@@ -54,6 +55,30 @@ export async function changeSavedItem(
     vscode.window.showWarningMessage(`Couldn't find that ${NAMES[kind]} — it may have changed.`);
     return;
   }
+  await refreshClaudeMd(root, updated);
+}
+
+export async function removeSavedSnapshot(root: string, key: string): Promise<void> {
+  const gone = "Couldn't find that snapshot — it may have changed.";
+  const snapshot = loadState(root)?.checkpoints.find((c) => checkpointKey(c) === key);
+  if (!snapshot) {
+    vscode.window.showWarningMessage(gone);
+    return;
+  }
+
+  const ok = await vscode.window.showWarningMessage(
+    "Delete this snapshot?",
+    { modal: true, detail: snapshotLine(snapshot) },
+    "Delete"
+  );
+  if (ok !== "Delete") return;
+
+  const updated = mutateState(root, (s) => removeCheckpoint(s, key));
+  if (!updated) {
+    vscode.window.showWarningMessage(gone);
+    return;
+  }
+  // CLAUDE.md carries the latest snapshot, so it is rewritten too.
   await refreshClaudeMd(root, updated);
 }
 

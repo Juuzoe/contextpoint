@@ -205,6 +205,51 @@ console.log("\n[case] no provider yet but task exists");
   assert(has(html, "pick a claude provider"), "route line prompts pick");
 }
 
+console.log("\n[case] snapshots: listed, reviewed, removed");
+{
+  const { checkpointKey } = require(join(REPO, "dist/core/state/store.js"));
+  const { loadState } = require(join(REPO, "dist/core/state/store.js"));
+
+  assert(has(render({ state: stateWithAll, provider: "code" }), "No snapshots yet."), "empty state with a task");
+  assert(has(render({ state: null }), "No snapshots yet."), "empty state without a task");
+
+  // The second entry has no id or time, as a hand-edited file might.
+  seedState({
+    ...stateWithAll,
+    checkpoints: [
+      { id: "cp_1", createdAt: "2026-03-01T08:00:00.000Z", branch: "main", commit: "abc1234", changedFiles: [], summary: "feat: <login>", autoDetected: true },
+      { summary: "hand written" },
+      { id: "cp_3", createdAt: "2026-03-02T09:30:00.000Z", changedFiles: ["a.ts"], summary: "typed summary" },
+    ],
+  });
+  const p = new ContextpointSidebarProvider(WS, vscodeMock.Uri.parse(REPO));
+  let send;
+  const webview = { cspSource: "self", html: "", options: {}, onDidReceiveMessage: (fn) => { send = fn; } };
+  p.resolveWebviewView({ webview, onDidDispose: () => {} });
+
+  assert(has(webview.html, "feat: &lt;login&gt;") && has(webview.html, "from commit"), "commit snapshot listed and escaped");
+  assert(has(webview.html, "2026-03-02 09:30:00 UTC") && has(webview.html, "1 changed file"), "saved snapshot shows time and files");
+  assert(webview.html.indexOf("typed summary") < webview.html.indexOf("hand written"), "newest first");
+
+  const keys = () => loadState(WS).checkpoints.map(checkpointKey);
+  const [first, second] = keys();
+  await send({ command: "toggleSnapshot", value: first });
+  assert(has(webview.html, "- last checkpoint: 2026-03-01 08:00 UTC — feat: &lt;login&gt;"), "review shows the prompt line");
+  await send({ command: "toggleSnapshot", value: first });
+  assert(lacks(webview.html, "- last checkpoint:"), "review closes again");
+
+  vscodeMock.window.showWarningMessage = async () => undefined;
+  await send({ command: "deleteSnapshot", value: second });
+  assert(keys().length === 3, "cancelled delete keeps the snapshot");
+
+  vscodeMock.window.showWarningMessage = async () => "Delete";
+  await send({ command: "deleteSnapshot", value: second });
+  assert(keys().length === 2 && lacks(webview.html, "hand written"), "delete removes it from storage and the list");
+  await send({ command: "deleteSnapshot", value: keys()[1] });
+  await send({ command: "deleteSnapshot", value: keys()[0] });
+  assert(keys().length === 0 && has(webview.html, "No snapshots yet."), "empty again after the last delete");
+}
+
 // cleanup
 await rm(WS, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 

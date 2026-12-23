@@ -52,6 +52,19 @@ function utcStamp(iso: string): string {
   return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
+// What a snapshot puts into the prompt when it is the latest one. The sidebar
+// shows this same line for review. Empty when there is nothing to say.
+export function snapshotLine(cp: { createdAt: string; summary: string }): string {
+  // One line only: a multi-line summary must not start new prompt sections.
+  const snapshot = [
+    cp.createdAt ? utcStamp(cp.createdAt) : "",
+    cp.summary.replace(/[\r\n]+/g, " ").trim(),
+  ]
+    .filter(Boolean)
+    .join(" — ");
+  return snapshot ? `- last checkpoint: ${snapshot}` : "";
+}
+
 function buildPrompt(
   state: CheckpointState,
   git: GitContext,
@@ -69,17 +82,10 @@ function buildPrompt(
     included.push("task");
 
     const lastCp = state.checkpoints.at(-1);
-    // One line only: a multi-line summary must not start new prompt sections.
-    const snapshot = [
-      lastCp?.createdAt ? utcStamp(lastCp.createdAt) : "",
-      lastCp?.summary.replace(/[\r\n]+/g, " ").trim(),
-    ]
-      .filter(Boolean)
-      .join(" — ");
     const meta = [
       git.branch ? `- branch: ${git.branch}` : null,
       git.commit ? `- commit: ${git.commit}` : null,
-      snapshot ? `- last checkpoint: ${snapshot}` : null,
+      lastCp ? snapshotLine(lastCp) : null,
     ].filter(Boolean);
 
     if (meta.length) {

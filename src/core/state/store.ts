@@ -35,14 +35,31 @@ function checkpointArr(v: unknown): SavedCheckpoint[] {
   return v
     .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
     .map((c) => ({
-      id: typeof c.id === "string" ? c.id : `cp_${Date.now()}`,
-      createdAt: typeof c.createdAt === "string" ? c.createdAt : new Date().toISOString(),
+      // Missing values stay the same on every load, so checkpointKey can find
+      // the entry again.
+      id: typeof c.id === "string" ? c.id : "cp_unknown",
+      createdAt: typeof c.createdAt === "string" ? c.createdAt : "",
       branch: typeof c.branch === "string" ? c.branch : undefined,
       commit: typeof c.commit === "string" ? c.commit : undefined,
       changedFiles: strArr(c.changedFiles),
       summary: typeof c.summary === "string" ? c.summary : "checkpoint",
       autoDetected: c.autoDetected === true ? true : undefined,
     }));
+}
+
+// Identifies one snapshot by its whole content. Ids are only timestamps and
+// positions shift as old snapshots are capped, so neither is enough on its own.
+export function checkpointKey(c: SavedCheckpoint): string {
+  const content = [c.id, c.createdAt, c.branch, c.commit, c.summary, c.changedFiles, c.autoDetected];
+  return crypto.createHash("sha1").update(JSON.stringify(content)).digest("hex");
+}
+
+// Returns false when the snapshot is no longer there.
+export function removeCheckpoint(state: CheckpointState, key: string): boolean {
+  const i = state.checkpoints.findIndex((c) => checkpointKey(c) === key);
+  if (i < 0) return false;
+  state.checkpoints.splice(i, 1);
+  return true;
 }
 
 export type LoadResult = {

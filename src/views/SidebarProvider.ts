@@ -4,8 +4,10 @@ import { loadState, getCachedGit, refreshGit, getAutoContextAsync, loadLedger, f
 import { getChangedFilePaths, isChangedFilePath } from "../core/git/cache";
 import { getLastAsk, isAskPending, clearLastAsk, CUT_OFF_NOTICE } from "../commands/askClaude";
 import { getLastSend } from "../commands/send";
-import { addSavedItem, changeSavedItem } from "../commands/editItem";
-import { isItemKind } from "../core/state/store";
+import { addSavedItem, changeSavedItem, removeSavedSnapshot } from "../commands/editItem";
+import { checkpointKey, isItemKind } from "../core/state/store";
+import { snapshotLine } from "../core/compiler/compile";
+import { SavedCheckpoint } from "../core/state/types";
 import { listArchivedTasks } from "../core/state/archive";
 import { EMPTY_ARCHIVE_MESSAGE } from "../commands/browseArchive";
 
@@ -54,6 +56,9 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
   // The archived-tasks list is read from disk only while it is open.
   public showArchive = false;
 
+  // Snapshots opened for review, kept here so a re-render leaves them open.
+  public openSnapshots = new Set<string>();
+
   constructor(
     private root: string | undefined,
     private readonly extensionUri: vscode.Uri
@@ -68,6 +73,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     if (changed) {
       this._autoSuggest = null;
       this.showArchive = false;
+      this.openSnapshots.clear();
       this.hydrate();
     }
     this.refresh();
@@ -123,6 +129,12 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           if (this.root && isItemKind(msg.kind) && typeof msg.index === "number" && typeof msg.text === "string") {
             await changeSavedItem(this.root, msg.kind, msg.index, msg.text, null);
           }
+          break;
+        case "toggleSnapshot":
+          if (msg.value && !this.openSnapshots.delete(msg.value)) this.openSnapshots.add(msg.value);
+          break;
+        case "deleteSnapshot":
+          if (this.root && msg.value) await removeSavedSnapshot(this.root, msg.value);
           break;
         case "openFile":
           // Only files the panel is listing can be opened.
@@ -329,6 +341,46 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
         </div>`
       : "";
 
+    // ---- Snapshots: newest first. Only the newest one goes into prompts ----
+    const checkpoints = state?.checkpoints ?? [];
+    const snapshotRow = (c: SavedCheckpoint, latest: boolean) => {
+      const key = checkpointKey(c);
+      const open = this.openSnapshots.has(key);
+      const files = c.changedFiles.length;
+      const meta = [
+        c.autoDetected ? "from commit" : "saved",
+        c.createdAt ? `${c.createdAt.slice(0, 19).replace("T", " ")} UTC` : "",
+        c.branch ?? "",
+        c.commit ?? "",
+        files ? `${files} changed file${files === 1 ? "" : "s"}` : "",
+        latest ? "in prompts now" : "",
+      ].filter(Boolean).map(esc).join(" &middot; ");
+      const line = snapshotLine(c);
+      const review = open
+        ? `
+            <div class="snapshot-review">
+              <div class="file-path">${latest ? "In prompts now:" : "In prompts once it is the newest snapshot:"}</div>
+              <div class="snapshot-content">${esc(line || "(nothing)")}</div>
+            </div>`
+        : "";
+      return `
+          <div class="item snapshot">
+            <span class="item-text">${esc(c.summary || "(no summary)")}<br /><span class="file-path">${meta}</span>${review}</span>
+            <button class="link" data-snapshot="${key}" aria-expanded="${open}" title="Show what this snapshot puts into prompts">${open ? "hide" : "view"}</button>
+            <button class="item-btn" data-snapshot-del="${key}" title="Delete" aria-label="Delete snapshot">&times;</button>
+          </div>`;
+    };
+    const snapshotsSection = `
+        <div class="section">
+          <div class="label-row">
+            <span class="label">snapshots</span>
+            <span class="badge">${checkpoints.length}</span>
+          </div>
+          ${checkpoints.length
+            ? checkpoints.map((c, i) => snapshotRow(c, i === checkpoints.length - 1)).reverse().join("")
+            : `<div class="no-folder-text">No snapshots yet.</div>`}
+        </div>`;
+
     // ---- The primary action: SEND ----
     const routeLabel = provider
       ? `via ${PROVIDER_LABEL[provider]}`
@@ -496,6 +548,7 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
           keyFilesSection,
           sendSection,
           mcpSection,
+          snapshotsSection,
           filesSection,
         ].join("\n")
       : `
@@ -785,6 +838,13 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     .note { border-color: #888; }
     .nongoal { border-color: #BA68C8; }
     .keyfile { border-color: #81C784; }
+    .snapshot { border-color: #4CAF50; margin: 4px 0; }
+    .snapshot-review { margin-top: 4px; }
+    .snapshot-content {
+      padding: 4px 6px;
+      background: var(--vscode-textBlockQuote-background, transparent);
+      white-space: pre-wrap;
+    }
 
     /* ---- SEND: the star ---- */
     .send-btn {
@@ -988,6 +1048,10 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
       if (c) return '[data-cmd="' + c + '"]';
       const o = el.getAttribute('data-open');
       if (o) return '[data-open="' + CSS.escape(o) + '"]';
+      for (const k of ['data-snapshot', 'data-snapshot-del']) {
+        const id = el.getAttribute(k);
+        if (id) return '[' + k + '="' + id + '"]';
+      }
       // Per-item edit/delete buttons repeat, so the key needs the index too.
       for (const k of ['data-edit', 'data-del']) {
         const kind = el.getAttribute(k);
@@ -1119,6 +1183,17 @@ export class ContextpointSidebarProvider implements vscode.WebviewViewProvider {
     document.querySelectorAll('[data-open]').forEach((btn) => {
       btn.addEventListener('click', () => {
         vscode.postMessage({ command: 'openFile', value: btn.getAttribute('data-open') });
+      });
+    });
+
+    document.querySelectorAll('[data-snapshot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        vscode.postMessage({ command: 'toggleSnapshot', value: btn.getAttribute('data-snapshot') });
+      });
+    });
+    document.querySelectorAll('[data-snapshot-del]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        vscode.postMessage({ command: 'deleteSnapshot', value: btn.getAttribute('data-snapshot-del') });
       });
     });
 

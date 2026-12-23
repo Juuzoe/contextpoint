@@ -94,7 +94,7 @@ export function generateClaudeMd(state: CheckpointState, git: GitContext): strin
 
   const last = state.checkpoints.at(-1);
   if (last) {
-    const lines = [`- ${localStamp(last.createdAt)} — ${sanitizeItem(last.summary)}`];
+    const lines = [`- ${[localStamp(last.createdAt), sanitizeItem(last.summary)].filter(Boolean).join(" — ")}`];
     if (last.branch && git.branch && last.branch !== git.branch && inRepo) {
       lines.push(`- ⚠ BRANCH MISMATCH: checkpoint was on \`${last.branch}\`, you are on \`${git.branch}\``);
     }
